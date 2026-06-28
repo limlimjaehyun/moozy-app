@@ -1,10 +1,12 @@
 /**
- * 로그인 화면 (이메일/비밀번호 → JWT).
- * 카카오 로그인은 별도 SDK 연동이 필요해 다음 단계에서 붙인다.
+ * 로그인 화면 — Figma(157:2681) 정확 재현.
+ * 네이비 배경 + MOZY 로고 + 부제 + 캐릭터 + 노란 카카오 버튼.
+ * 이메일 로그인은 카카오 키 설정 전 테스트용으로 '개발자 로그인' 토글에 숨겨둔다.
  */
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -13,13 +15,25 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '../api/client';
+import { characterImage, ui } from '../assets';
 import { useAuth } from '../auth/AuthContext';
+import { useKakaoLogin } from '../auth/useKakaoLogin';
 import { colors } from '../theme';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const insets = useSafeAreaInsets();
+  const kakao = useKakaoLogin(setKakaoError);
+  const [kakaoErr, setKakaoErrState] = useState<string | null>(null);
+  function setKakaoError(msg: string) {
+    setKakaoErrState(msg);
+  }
+
+  // 개발자(이메일) 로그인 — 카카오 활성화 전 테스트용
+  const [devOpen, setDevOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,78 +64,112 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.inner}>
-        <Text style={styles.logo}>MOOZY</Text>
-        <Text style={styles.subtitle}>오늘의 무드를 기록해요</Text>
+      {/* 로고 */}
+      <Image source={ui.logo} style={styles.logo} resizeMode="contain" />
 
-        <TextInput
-          style={styles.input}
-          placeholder="아이디(이메일)"
-          placeholderTextColor="#999"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={username}
-          onChangeText={setUsername}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="비밀번호"
-          placeholderTextColor="#999"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
+      {/* 부제 */}
+      <Text style={styles.subtitle}>
+        무지무지 쉬운-{'\n'}나만의 무드를 기록하는 일기장
+      </Text>
 
-        {error && <Text style={styles.error}>{error}</Text>}
+      {/* 캐릭터 */}
+      <Image source={characterImage} style={styles.character} resizeMode="contain" />
 
-        <TouchableOpacity
-          style={[styles.button, busy && styles.buttonDisabled]}
-          onPress={onSubmit}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <Text style={styles.buttonText}>로그인</Text>
-          )}
-        </TouchableOpacity>
-      </View>
+      <View style={styles.spacer} />
+
+      {/* 개발자 로그인 (열렸을 때만) */}
+      {devOpen && (
+        <View style={styles.devBox}>
+          <TextInput
+            style={styles.input}
+            placeholder="아이디(이메일)"
+            placeholderTextColor="#999"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={username}
+            onChangeText={setUsername}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="비밀번호"
+            placeholderTextColor="#999"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+          />
+          {error && <Text style={styles.error}>{error}</Text>}
+          <TouchableOpacity
+            style={[styles.devButton, busy && styles.disabled]}
+            onPress={onSubmit}
+            disabled={busy}
+          >
+            {busy ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <Text style={styles.devButtonText}>이메일로 로그인</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {kakaoErr && <Text style={styles.error}>{kakaoErr}</Text>}
+
+      {/* 카카오 로그인 버튼 (Figma: 노란 이미지 버튼) */}
+      <TouchableOpacity
+        style={[styles.kakaoButton, { marginBottom: insets.bottom + 20 }]}
+        activeOpacity={0.9}
+        onPress={() => {
+          if (kakao.ready) {
+            setKakaoErrState(null);
+            kakao.login();
+          } else {
+            // 카카오 키 미설정 시: 개발자 로그인 토글
+            setDevOpen((v) => !v);
+          }
+        }}
+      >
+        <Image source={ui.kakaoButton} style={styles.kakaoImg} resizeMode="stretch" />
+      </TouchableOpacity>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.navy },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 32 },
-  logo: {
-    color: colors.coral,
-    fontSize: 40,
+  container: {
+    flex: 1,
+    backgroundColor: colors.navyMid, // #1A2B4B
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  logo: { width: 200, height: 70, marginTop: 150 },
+  subtitle: {
+    color: '#FFD8CF',
+    fontSize: 18,
     fontWeight: '800',
     textAlign: 'center',
+    lineHeight: 27,
+    marginTop: 20,
   },
-  subtitle: {
-    color: colors.textGray,
-    fontSize: 15,
-    textAlign: 'center',
-    marginTop: 8,
-    marginBottom: 48,
-  },
+  character: { width: 210, height: 210, marginTop: 30 },
+  spacer: { flex: 1 },
+  devBox: { width: '100%', marginBottom: 12 },
   input: {
     backgroundColor: colors.white,
-    borderRadius: 14,
+    borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    marginBottom: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    marginBottom: 10,
   },
-  error: { color: '#FF8A8A', marginBottom: 12, fontSize: 14 },
-  button: {
+  error: { color: '#FF8A8A', marginBottom: 10, fontSize: 13 },
+  devButton: {
     backgroundColor: colors.coral,
-    borderRadius: 16,
-    paddingVertical: 16,
+    borderRadius: 12,
+    paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 8,
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: colors.white, fontSize: 18, fontWeight: '700' },
+  devButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+  disabled: { opacity: 0.6 },
+  kakaoButton: { width: 340, height: 51 },
+  kakaoImg: { width: '100%', height: '100%', borderRadius: 8 },
 });

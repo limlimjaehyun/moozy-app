@@ -6,6 +6,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -16,6 +17,7 @@ import {
   View,
 } from 'react-native';
 
+import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels } from '../theme';
@@ -85,10 +87,16 @@ export default function WriteNoteScreen({
           <Text style={styles.backText}>‹ 뒤로</Text>
         </TouchableOpacity>
 
-        <Text style={styles.title}>
-          오늘은 <Text style={styles.emotion}>{emotionLabels[emotion]}</Text>{'\n'}
-          어떤 하루였나요?
-        </Text>
+        <View style={styles.emotionWrap}>
+          <Image
+            source={emotionImages[emotion]}
+            style={styles.emotionImg}
+            resizeMode="contain"
+          />
+          <Text style={styles.emotionLabel}>{emotionLabels[emotion]}</Text>
+        </View>
+
+        <Text style={styles.title}>오늘은 어떤 하루였나요?</Text>
 
         <TextInput
           style={styles.input}
@@ -135,15 +143,25 @@ const styles = StyleSheet.create({
   inner: { flex: 1, padding: 24 },
   back: { paddingVertical: 8 },
   backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
+  emotionWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  emotionImg: { width: 120, height: 120, marginBottom: 10 },
+  emotionLabel: {
+    color: colors.coral,
+    fontSize: 16,
+    fontWeight: '700',
+    borderWidth: 2,
+    borderColor: colors.coral,
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+  },
   title: {
     color: colors.navyMid,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
-    marginTop: 12,
-    marginBottom: 28,
-    lineHeight: 32,
+    marginBottom: 20,
+    textAlign: 'center',
   },
-  emotion: { color: colors.coral },
   input: {
     backgroundColor: colors.white,
     borderRadius: 16,

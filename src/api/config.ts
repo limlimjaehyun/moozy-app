@@ -10,3 +10,10 @@ export const API_BASE =
   'https://moozy.onrender.com';
 
 export const API_V1 = `${API_BASE}/api/v1`;
+
+/**
+ * 카카오 REST API 키(client_id). 공개돼도 되는 값이라 앱에 둔다.
+ * (실제 비밀은 client_secret 이고, 그건 백엔드만 보유)
+ * EXPO_PUBLIC_KAKAO_REST_KEY 환경변수로 주입한다.
+ */
+export const KAKAO_REST_KEY = process.env.EXPO_PUBLIC_KAKAO_REST_KEY || '';

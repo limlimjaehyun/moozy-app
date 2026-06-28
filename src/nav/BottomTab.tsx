@@ -10,7 +10,9 @@ import { Route, useNav } from './Navigator';
 
 const TABS: { name: Route['name']; label: string; icon: string }[] = [
   { name: 'home', label: '홈', icon: '🏠' },
+  { name: 'calendar', label: '캘린더', icon: '📅' },
   { name: 'insight', label: '인사이트', icon: '📊' },
+  { name: 'mypage', label: '마이', icon: '👤' },
 ];
 
 export default function BottomTab() {

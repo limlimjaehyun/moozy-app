@@ -8,7 +8,9 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 
 export type Route =
   | { name: 'home' }
+  | { name: 'calendar' }
   | { name: 'insight' }
+  | { name: 'mypage' }
   | { name: 'selectEmotion'; date?: string }
   | { name: 'writeNote'; emotion: string; date?: string; initialNote?: string };
 

@@ -1,8 +1,9 @@
 /**
- * 감정 선택 화면 — 6개 감정 중 하나를 고른다.
+ * 감정 선택 화면 — 6개 감정 아이콘 그리드. 웹 디자인(크림 배경 + 원형 아이콘).
  * 고르면 메모 작성 화면으로 이동한다.
  */
 import {
+  Image,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { emotionImages } from '../assets';
 import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels, emotions } from '../theme';
 
@@ -20,7 +22,7 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
     <SafeAreaView style={styles.container}>
       <View style={styles.inner}>
         <TouchableOpacity onPress={goHome} style={styles.back}>
-          <Text style={styles.backText}>‹ 뒤로</Text>
+          <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
 
         <Text style={styles.title}>오늘의 감정을 골라요</Text>
@@ -32,6 +34,11 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
               style={styles.item}
               onPress={() => navigate({ name: 'writeNote', emotion: e, date })}
             >
+              <Image
+                source={emotionImages[e]}
+                style={styles.itemImg}
+                resizeMode="contain"
+              />
               <Text style={styles.itemLabel}>{emotionLabels[e]}</Text>
             </TouchableOpacity>
           ))}
@@ -45,13 +52,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.creamBg },
   inner: { flex: 1, padding: 24 },
   back: { paddingVertical: 8 },
-  backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
+  backText: { color: colors.navyMid, fontSize: 30, fontWeight: '700' },
   title: {
     color: colors.navyMid,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '700',
     marginTop: 12,
-    marginBottom: 28,
+    marginBottom: 32,
   },
   grid: {
     flexDirection: 'row',
@@ -59,15 +66,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   item: {
-    width: '48%',
-    aspectRatio: 1.6,
-    backgroundColor: colors.white,
-    borderRadius: 20,
+    width: '30%',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    borderWidth: 2,
-    borderColor: colors.coralLight,
+    marginBottom: 28,
   },
-  itemLabel: { color: colors.coral, fontSize: 20, fontWeight: '700' },
+  itemImg: { width: 90, height: 90, marginBottom: 10 },
+  itemLabel: { color: colors.navyMid, fontSize: 15, fontWeight: '600' },
 });

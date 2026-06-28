@@ -30,3 +30,14 @@ export async function clearTokens(): Promise<void> {
   await SecureStore.deleteItemAsync(ACCESS_KEY);
   await SecureStore.deleteItemAsync(REFRESH_KEY);
 }
+
+// 온보딩(앱 첫 진입 안내)을 본 적 있는지 — 한 번만 보여주기 위함.
+const ONBOARDED_KEY = 'moozy_onboarded';
+
+export async function isOnboarded(): Promise<boolean> {
+  return (await SecureStore.getItemAsync(ONBOARDED_KEY)) === '1';
+}
+
+export async function setOnboarded(): Promise<void> {
+  await SecureStore.setItemAsync(ONBOARDED_KEY, '1');
+}

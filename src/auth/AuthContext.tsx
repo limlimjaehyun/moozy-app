@@ -21,6 +21,7 @@ type AuthState = {
   loading: boolean; // 초기 토큰 복원 중
   signIn: (username: string, password: string) => Promise<void>;
   signInKakao: (kakaoToken: string) => Promise<void>;
+  signInKakaoCode: (code: string, redirectUri: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -59,6 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       signInKakao: async (kakaoToken) => {
         const u = await api.loginWithKakao(kakaoToken);
+        setUser(u);
+      },
+      signInKakaoCode: async (code, redirectUri) => {
+        const u = await api.loginWithKakaoCode(code, redirectUri);
         setUser(u);
       },
       signOut: async () => {

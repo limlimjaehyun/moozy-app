@@ -74,6 +74,24 @@ export async function loginWithKakao(kakaoAccessToken: string): Promise<User> {
   return data.user;
 }
 
+/** 카카오 인가코드 방식: 서버가 code→token 교환 후 MOOZY JWT 발급. */
+export async function loginWithKakaoCode(
+  code: string,
+  redirectUri: string,
+): Promise<User> {
+  const data = await apiFetch<{
+    access: string;
+    refresh: string;
+    user: User;
+  }>('/auth/kakao/', {
+    method: 'POST',
+    body: { code, redirect_uri: redirectUri },
+    auth: false,
+  });
+  await saveTokens(data.access, data.refresh);
+  return data.user;
+}
+
 export function getMe(): Promise<User> {
   return apiFetch<User>('/auth/me/');
 }

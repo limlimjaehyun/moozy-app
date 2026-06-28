@@ -1,13 +1,18 @@
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { isOnboarded, setOnboarded } from './src/api/tokenStore';
 import { AuthProvider, useAuth } from './src/auth/AuthContext';
 import BottomTab from './src/nav/BottomTab';
 import { NavProvider, useNav } from './src/nav/Navigator';
+import CalendarScreen from './src/screens/CalendarScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import InsightScreen from './src/screens/InsightScreen';
+import MyPageScreen from './src/screens/MyPageScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import OnboardingScreen from './src/screens/OnboardingScreen';
 import SelectEmotionScreen from './src/screens/SelectEmotionScreen';
 import WriteNoteScreen from './src/screens/WriteNoteScreen';
 import { colors } from './src/theme';
@@ -15,13 +20,23 @@ import { colors } from './src/theme';
 function Screens() {
   const { route } = useNav();
 
-  // 하단 탭은 메인 화면(홈/인사이트)에서만 보인다.
-  const showTab = route.name === 'home' || route.name === 'insight';
+  // 하단 탭은 메인 화면(홈/캘린더/인사이트/마이)에서만 보인다.
+  const showTab =
+    route.name === 'home' ||
+    route.name === 'calendar' ||
+    route.name === 'insight' ||
+    route.name === 'mypage';
 
   let screen;
   switch (route.name) {
+    case 'calendar':
+      screen = <CalendarScreen />;
+      break;
     case 'insight':
       screen = <InsightScreen />;
+      break;
+    case 'mypage':
+      screen = <MyPageScreen />;
       break;
     case 'selectEmotion':
       screen = <SelectEmotionScreen date={route.date} />;
@@ -50,12 +65,30 @@ function Screens() {
 
 function Root() {
   const { user, loading } = useAuth();
+  // null = 확인 중, true/false = 온보딩 본 적 여부
+  const [onboarded, setOnboardedState] = useState<boolean | null>(null);
 
-  if (loading) {
+  useEffect(() => {
+    isOnboarded().then(setOnboardedState);
+  }, []);
+
+  if (loading || onboarded === null) {
     return (
       <View style={styles.splash}>
         <ActivityIndicator color={colors.coral} size="large" />
       </View>
+    );
+  }
+
+  // 로그인 안 됐고 온보딩도 안 봤으면 → 온보딩 먼저
+  if (!user && !onboarded) {
+    return (
+      <OnboardingScreen
+        onDone={() => {
+          setOnboarded();
+          setOnboardedState(true);
+        }}
+      />
     );
   }
 

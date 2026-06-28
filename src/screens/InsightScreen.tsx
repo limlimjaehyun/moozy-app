@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { colors } from '../theme';
 
@@ -44,11 +46,25 @@ function PeriodCard({
       {period.max_mood && (
         <View style={styles.moodPair}>
           <View style={styles.moodChipSmall}>
+            {period.min_mood && emotionImages[period.min_mood] && (
+              <Image
+                source={emotionImages[period.min_mood]}
+                style={styles.chipImgSmall}
+                resizeMode="contain"
+              />
+            )}
             <Text style={styles.moodChipSmallText}>
               {period.min_mood_label}
             </Text>
           </View>
           <View style={styles.moodChipBig}>
+            {emotionImages[period.max_mood] && (
+              <Image
+                source={emotionImages[period.max_mood]}
+                style={styles.chipImgBig}
+                resizeMode="contain"
+              />
+            )}
             <Text style={styles.moodChipBigText}>{period.max_mood_label}</Text>
           </View>
         </View>
@@ -174,24 +190,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     marginTop: 18,
   },
-  moodChipSmall: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.coralLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moodChipSmallText: { color: colors.navyMid, fontWeight: '700', fontSize: 13 },
-  moodChipBig: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    backgroundColor: colors.coral,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moodChipBigText: { color: colors.white, fontWeight: '800', fontSize: 16 },
+  moodChipSmall: { alignItems: 'center' },
+  chipImgSmall: { width: 50, height: 50, marginBottom: 4 },
+  moodChipSmallText: { color: colors.textLight, fontWeight: '700', fontSize: 12 },
+  moodChipBig: { alignItems: 'center' },
+  chipImgBig: { width: 80, height: 80, marginBottom: 4 },
+  moodChipBigText: { color: colors.textLight, fontWeight: '800', fontSize: 14 },
   patternList: { marginTop: 12, gap: 8 },
   patternLine: { color: colors.textLight, fontSize: 14, lineHeight: 22 },
   summaryCard: {

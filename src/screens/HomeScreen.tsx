@@ -2,9 +2,11 @@
  * 홈 화면 — 로그인 직후 진입.
  * API 연동이 실제로 되는지 확인하는 화면: 내 정보 + 최근 무드 목록 + 인사이트 요약.
  */
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,10 +17,11 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { characterImage, emotionImages } from '../assets';
 import { useAuth } from '../auth/AuthContext';
 import * as api from '../api/moozy';
 import { useNav } from '../nav/Navigator';
-import { colors } from '../theme';
+import { bgGradient, colors } from '../theme';
 
 function todayISO(): string {
   const d = new Date();
@@ -63,31 +66,47 @@ export default function HomeScreen() {
     );
   }
 
+  // 가장 최근 무드의 캐릭터(없으면 기본 캐릭터)
+  const latest = moods[0];
+  const heroImage =
+    latest && emotionImages[latest.emotion]
+      ? emotionImages[latest.emotion]
+      : characterImage;
+
   return (
-    <ScrollView
+    <LinearGradient
+      colors={bgGradient.colors}
+      locations={bgGradient.locations}
       style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.coral} />
-      }
     >
-      <View style={styles.header}>
-        <Text style={styles.greeting}>{user?.nickname ?? '○○○'}님</Text>
-        <TouchableOpacity onPress={signOut}>
-          <Text style={styles.logout}>로그아웃</Text>
-        </TouchableOpacity>
-      </View>
-      <Text style={styles.subtitle}>오늘은 어떤 무드의 하루였나요?</Text>
-
-      {/* 일기쓰기 버튼 */}
-      <TouchableOpacity
-        style={styles.writeButton}
-        onPress={() => navigate({ name: 'selectEmotion', date: todayISO() })}
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.coral} />
+        }
       >
-        <Text style={styles.writeButtonText}>오늘의 무드 기록하기</Text>
-      </TouchableOpacity>
+        <View style={styles.header}>
+          <Text style={styles.greeting}>{user?.nickname ?? '○○○'}님</Text>
+          <TouchableOpacity onPress={signOut}>
+            <Text style={styles.logout}>로그아웃</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.subtitle}>오늘은 어떤 무드의 하루였나요?</Text>
 
-      {/* 인사이트 요약 */}
+        {/* 캐릭터 */}
+        <View style={styles.heroWrap}>
+          <Image source={heroImage} style={styles.hero} resizeMode="contain" />
+        </View>
+
+        {/* 일기쓰기 버튼 */}
+        <TouchableOpacity
+          style={styles.writeButton}
+          onPress={() => navigate({ name: 'selectEmotion', date: todayISO() })}
+        >
+          <Text style={styles.writeButtonText}>오늘의 무드 기록하기</Text>
+        </TouchableOpacity>
+
+        {/* 인사이트 요약 */}
       {insight?.summary_message && (
         <View style={styles.card}>
           <Text style={styles.cardBadge}>요약</Text>
@@ -128,9 +147,15 @@ export default function HomeScreen() {
               })
             }
           >
-            <Text style={styles.moodEmotion}>{m.emotion_label}</Text>
+            <Image
+              source={emotionImages[m.emotion] ?? characterImage}
+              style={styles.moodIcon}
+              resizeMode="contain"
+            />
             <View style={styles.moodBody}>
-              <Text style={styles.moodDate}>{m.date}</Text>
+              <Text style={styles.moodDate}>
+                {m.date} · {m.emotion_label}
+              </Text>
               <Text style={styles.moodNote} numberOfLines={1}>
                 {m.note}
               </Text>
@@ -139,7 +164,8 @@ export default function HomeScreen() {
           </TouchableOpacity>
         ))
       )}
-    </ScrollView>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
@@ -147,6 +173,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.navy },
   center: { justifyContent: 'center', alignItems: 'center' },
   content: { padding: 24, paddingBottom: 48 },
+  heroWrap: { alignItems: 'center', marginVertical: 24 },
+  hero: { width: 200, height: 200 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -198,12 +226,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 10,
   },
-  moodEmotion: {
-    color: colors.coral,
-    fontWeight: '700',
-    fontSize: 14,
-    width: 48,
-  },
+  moodIcon: { width: 40, height: 40 },
   moodBody: { flex: 1, marginLeft: 12 },
   moodDate: { color: colors.textGray, fontSize: 12 },
   moodNote: { color: colors.white, fontSize: 14, marginTop: 2 },
