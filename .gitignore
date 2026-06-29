@@ -31,7 +31,12 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# EAS build config는 카카오 REST 키를 env 로 담고 있어 git 에서 제외.
+# (빌드 설정 변경 시 README 의 eas.json 예시를 참고해 로컬에서 갱신)
+eas.json
 
 # typescript
 *.tsbuildinfo
