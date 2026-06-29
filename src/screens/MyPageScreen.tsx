@@ -1,12 +1,12 @@
 /**
- * 마이페이지 — 닉네임/프리미엄 표시, 닉네임 변경, 로그아웃.
- * 웹 마이페이지 톤(크림 배경)을 따른다.
+ * 마이페이지 — 웹(mypage.html + mypage.css)을 그대로 재현.
+ * 크림 배경, 타이틀 → '○○○ 님' + 우상단 코랄 로그아웃 → 라인 구분 메뉴 리스트
+ * (프리미엄/닉네임 변경/개인정보 처리방침/서비스 이용약관). 닉네임 변경은 인라인.
  */
 import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -16,7 +16,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '../api/client';
-import { characterImage } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../theme';
@@ -28,6 +27,8 @@ export default function MyPageScreen() {
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(user?.nickname ?? '');
   const [busy, setBusy] = useState(false);
+
+  const displayName = user?.nickname || user?.username || '○○○';
 
   const onSaveNickname = async () => {
     const name = nickname.trim();
@@ -59,115 +60,104 @@ export default function MyPageScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 24 }]}>
+    <View style={[styles.container, { paddingTop: insets.top + 15 }]}>
+      {/* 웹 .mypage-title */}
       <Text style={styles.title}>마이페이지</Text>
 
-      {/* 프로필 카드 */}
-      <View style={styles.profileCard}>
-        <Image source={characterImage} style={styles.avatar} resizeMode="contain" />
-        <View style={styles.profileBody}>
-          {editing ? (
-            <View style={styles.editRow}>
-              <TextInput
-                style={styles.input}
-                value={nickname}
-                onChangeText={setNickname}
-                autoFocus
-                maxLength={30}
-              />
-              <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={onSaveNickname}
-                disabled={busy}
-              >
-                {busy ? (
-                  <ActivityIndicator color={colors.white} size="small" />
-                ) : (
-                  <Text style={styles.saveBtnText}>저장</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.nameRow}>
-              <Text style={styles.nickname}>{user?.nickname ?? '○○○'}님</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setNickname(user?.nickname ?? '');
-                  setEditing(true);
-                }}
-              >
-                <Text style={styles.editLink}>닉네임 변경</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          <View style={[styles.badge, user?.is_premium ? styles.badgePremium : styles.badgeFree]}>
-            <Text style={[styles.badgeText, user?.is_premium && styles.badgeTextPremium]}>
-              {user?.is_premium ? 'PREMIUM' : '무료 플랜'}
-            </Text>
-          </View>
-        </View>
+      {/* 이름 + 우상단 로그아웃 */}
+      <View style={styles.nameRow}>
+        <Text style={styles.userName}>{displayName} 님</Text>
+        <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.85}>
+          <Text style={styles.logoutText}>로그아웃</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* 메뉴 */}
-      <View style={styles.menu}>
-        <MenuItem label="서비스 이용약관" onPress={() => Alert.alert('이용약관', '준비 중입니다.')} />
-        <MenuItem label="개인정보 처리방침" onPress={() => Alert.alert('개인정보 처리방침', '준비 중입니다.')} />
-        {!user?.is_premium && (
-          <MenuItem
-            label="프리미엄 구독하기"
-            highlight
-            onPress={() => Alert.alert('프리미엄', '구독은 준비 중이에요.')}
+      {/* 닉네임 인라인 편집 (편집 모드일 때만 노출) */}
+      {editing && (
+        <View style={styles.editRow}>
+          <TextInput
+            style={styles.input}
+            value={nickname}
+            onChangeText={setNickname}
+            autoFocus
+            maxLength={30}
+            placeholder="새 닉네임"
+            placeholderTextColor="#999"
           />
-        )}
+          <TouchableOpacity style={styles.saveBtn} onPress={onSaveNickname} disabled={busy}>
+            {busy ? (
+              <ActivityIndicator color={colors.white} size="small" />
+            ) : (
+              <Text style={styles.saveBtnText}>저장</Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(false)}>
+            <Text style={styles.cancelText}>취소</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* 메뉴 리스트 (웹 순서) */}
+      <View style={styles.menuList}>
+        <MenuItem
+          label={user?.is_premium ? '프리미엄 이용중 ✨' : 'MOOZY 프리미엄'}
+          onPress={() => Alert.alert('MOOZY 프리미엄', '구독은 준비 중이에요.')}
+        />
+        <MenuItem
+          label="닉네임 변경"
+          onPress={() => {
+            setNickname(user?.nickname ?? '');
+            setEditing((v) => !v);
+          }}
+        />
+        <MenuItem
+          label="개인정보 처리방침"
+          onPress={() => Alert.alert('개인정보 처리방침', '준비 중입니다.')}
+        />
+        <MenuItem
+          label="서비스 이용약관"
+          onPress={() => Alert.alert('서비스 이용약관', '준비 중입니다.')}
+        />
       </View>
-
-      <View style={styles.spacer} />
-
-      <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-        <Text style={styles.logoutText}>로그아웃</Text>
-      </TouchableOpacity>
     </View>
   );
 }
 
-function MenuItem({
-  label,
-  onPress,
-  highlight,
-}: {
-  label: string;
-  onPress: () => void;
-  highlight?: boolean;
-}) {
+function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.menuItem} onPress={onPress}>
-      <Text style={[styles.menuLabel, highlight && styles.menuHighlight]}>{label}</Text>
-      <Text style={styles.menuChevron}>›</Text>
+    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
+      <Text style={styles.menuText}>{label}</Text>
+      <Text style={styles.menuArrow}>›</Text>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.cream, paddingHorizontal: 24 },
-  title: { color: colors.navyMid, fontSize: 24, fontWeight: '800', marginBottom: 24 },
-  profileCard: {
+  // 웹 .phone: #FFF4F1, padding 15 25
+  container: { flex: 1, backgroundColor: colors.cream, paddingHorizontal: 25 },
+  // 웹 .mypage-title
+  title: {
+    color: colors.navyMid,
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 28,
+  },
+  nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    justifyContent: 'space-between',
   },
-  avatar: { width: 64, height: 64, marginRight: 16 },
-  profileBody: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  nickname: { color: colors.navyMid, fontSize: 18, fontWeight: '700' },
-  editLink: { color: colors.coral, fontSize: 13, fontWeight: '600' },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // 웹 .user-name
+  userName: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
+  // 웹 .logout-btn: 코랄 작은 pill
+  logoutBtn: {
+    backgroundColor: colors.coral,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  logoutText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   input: {
     flex: 1,
     borderBottomWidth: 2,
@@ -182,32 +172,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  saveBtnText: { color: colors.white, fontWeight: '700', fontSize: 13 },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    marginTop: 10,
-  },
-  badgeFree: { backgroundColor: colors.creamBg },
-  badgePremium: { backgroundColor: colors.coral },
-  badgeText: { fontSize: 12, fontWeight: '700', color: colors.navyMid },
-  badgeTextPremium: { color: colors.white },
-  menu: { marginTop: 24, backgroundColor: colors.white, borderRadius: 20, overflow: 'hidden' },
+  saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  cancelBtn: { paddingHorizontal: 8, paddingVertical: 8 },
+  cancelText: { color: '#999', fontSize: 13 },
+  // 웹 .menu-list
+  menuList: { marginTop: 30 },
+  // 웹 .menu-item: 하단 라인, padding 18 0
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
     paddingVertical: 18,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0E6E2',
+    borderBottomColor: '#FFD2C7',
   },
-  menuLabel: { color: colors.navyMid, fontSize: 15 },
-  menuHighlight: { color: colors.coral, fontWeight: '700' },
-  menuChevron: { color: '#C0B5B0', fontSize: 20 },
-  spacer: { flex: 1 },
-  logoutBtn: { alignItems: 'center', paddingVertical: 16, marginBottom: 16 },
-  logoutText: { color: '#999', fontSize: 15, fontWeight: '600' },
+  menuText: { color: colors.navyMid, fontSize: 16, fontWeight: '500' },
+  menuArrow: { color: colors.navyMid, fontSize: 20, fontWeight: '400' },
 });
