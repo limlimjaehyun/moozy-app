@@ -1,75 +1,188 @@
 /**
- * 감정 선택 화면 — 6개 감정 아이콘 그리드. 웹 디자인(크림 배경 + 원형 아이콘).
- * 고르면 메모 작성 화면으로 이동한다.
+ * 감정 선택 화면 — 웹(select_emotion.html + .css)을 그대로 재현.
+ * 크림(#FFE8E3) 배경, 코랄 원형 뒤로가기, 2열 원형 아이콘 그리드,
+ * 선택(active) 시 라벨 채움, 하단 고정 '다음' 버튼.
  */
+import { useState } from 'react';
 import {
   Image,
-  SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { emotionImages } from '../assets';
+import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels, emotions } from '../theme';
+import { colors, emotionLabels } from '../theme';
+
+// 웹과 동일한 순서.
+const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited'];
 
 export default function SelectEmotionScreen({ date }: { date?: string }) {
   const { navigate, goHome } = useNav();
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  // 웹은 기본 happy 가 active.
+  const [selected, setSelected] = useState<string>('happy');
+
+  const displayName = user?.nickname || user?.username || '○○○';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.inner}>
-        <TouchableOpacity onPress={goHome} style={styles.back}>
-          <Text style={styles.backText}>‹</Text>
+    <View style={styles.container}>
+      <View
+        style={[
+          styles.inner,
+          { paddingTop: insets.top + 15, paddingBottom: insets.bottom + 15 },
+        ]}
+      >
+        {/* 뒤로가기 — 코랄 원형 */}
+        <TouchableOpacity onPress={goHome} style={styles.back} activeOpacity={0.8}>
+          <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
 
-        <Text style={styles.title}>오늘의 감정을 골라요</Text>
+        <Text style={styles.title}>
+          {displayName}님이 느낀 오늘의 감정을 골라주세요!
+        </Text>
 
-        <View style={styles.grid}>
-          {emotions.map((e) => (
-            <TouchableOpacity
-              key={e}
-              style={styles.item}
-              onPress={() => navigate({ name: 'writeNote', emotion: e, date })}
-            >
-              <Image
-                source={emotionImages[e]}
-                style={styles.itemImg}
-                resizeMode="contain"
-              />
-              <Text style={styles.itemLabel}>{emotionLabels[e]}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.grid}
+        >
+          {EMOTION_ORDER.map((e) => {
+            const active = selected === e;
+            return (
+              <TouchableOpacity
+                key={e}
+                style={[styles.item, !active && styles.itemInactive]}
+                activeOpacity={0.9}
+                onPress={() => setSelected(e)}
+              >
+                <Image
+                  source={emotionImages[e]}
+                  style={[styles.itemImg, active && styles.itemImgActive]}
+                  resizeMode="cover"
+                />
+                <Text style={[styles.itemLabel, active && styles.itemLabelActive]}>
+                  {emotionLabels[e]}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
-    </SafeAreaView>
+
+      {/* 하단 고정 '다음' 버튼 */}
+      <TouchableOpacity
+        style={[styles.nextBtn, { bottom: insets.bottom + 24 }]}
+        activeOpacity={0.9}
+        onPress={() => navigate({ name: 'writeNote', emotion: selected, date })}
+      >
+        <Text style={styles.nextText}>다음</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
+const COL_GAP = 12;
+
 const styles = StyleSheet.create({
+  // 웹 .phone background #FFE8E3, padding 좌우 25
   container: { flex: 1, backgroundColor: colors.creamBg },
-  inner: { flex: 1, padding: 24 },
-  back: { paddingVertical: 8 },
-  backText: { color: colors.navyMid, fontSize: 30, fontWeight: '700' },
+  inner: { flex: 1, paddingHorizontal: 25 },
+  // 웹 .emotion-back: 40원형 코랄 + 그림자
+  back: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  backIcon: { color: '#fff', fontSize: 26, fontWeight: '700', marginTop: -2 },
+  // 웹 .emotion-title: 18px 700 #1A2B4B, line 1.4, 2줄 높이
   title: {
     color: colors.navyMid,
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
+    lineHeight: 25,
+    minHeight: 50,
     marginTop: 12,
-    marginBottom: 32,
   },
+  // 웹 .emotion-grid: 2열, gap 12, margin 16 0 / 하단 버튼 공간 확보
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    marginTop: 16,
+    paddingBottom: 110,
   },
+  // 웹 .emotion-item: 2열 (gap 고려해 48%)
   item: {
-    width: '30%',
+    width: '48%',
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: COL_GAP + 8,
   },
-  itemImg: { width: 90, height: 90, marginBottom: 10 },
-  itemLabel: { color: colors.navyMid, fontSize: 15, fontWeight: '600' },
+  // 웹 .emotion-item:not(.active) opacity 0.7
+  itemInactive: { opacity: 0.7 },
+  // 웹 .emotion-img: 원형, 그림자
+  itemImg: {
+    width: '78%',
+    aspectRatio: 1,
+    borderRadius: 999,
+    shadowColor: 'rgba(100,0,0,1)',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 15,
+    elevation: 6,
+  },
+  // 웹 active: 코랄 그림자
+  itemImgActive: {
+    shadowColor: colors.coral,
+    shadowOpacity: 0.8,
+    shadowOffset: { width: 0, height: 13 },
+    shadowRadius: 13,
+  },
+  // 웹 .emotion-label: 코랄 테두리 pill
+  itemLabel: {
+    marginTop: 10,
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.coral,
+    borderWidth: 2,
+    borderColor: colors.coral,
+    borderRadius: 20,
+    paddingVertical: 4,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  // 웹 active: 코랄 채움 + 흰 글씨
+  itemLabelActive: {
+    backgroundColor: colors.coral,
+    color: '#fff',
+  },
+  // 웹 .emotion-next-btn: 하단 고정, 코랄, radius 22, 20px
+  nextBtn: {
+    position: 'absolute',
+    left: 25,
+    right: 25,
+    backgroundColor: colors.coral,
+    paddingVertical: 18,
+    borderRadius: 22,
+    alignItems: 'center',
+    shadowColor: colors.coral,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  nextText: { color: '#fff', fontSize: 20, fontWeight: '600' },
 });

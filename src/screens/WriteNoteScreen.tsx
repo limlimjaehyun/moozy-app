@@ -1,6 +1,7 @@
 /**
- * 메모 작성 화면 — 선택한 감정에 메모를 달아 저장한다(POST /moods).
- * 저장 성공 시 홈으로 돌아간다. 같은 날짜면 백엔드가 덮어쓰기(upsert).
+ * 메모 작성 화면 — 웹(write_note.html + .css)을 그대로 재현.
+ * 크림 배경, 코랄 원형 뒤로가기, 타이틀(위) → 원형 감정이미지 → 라벨 →
+ * 밑줄 입력 → 하단 고정 '다음(저장)' 버튼. (저장/삭제는 API 로 처리)
  */
 import { useState } from 'react';
 import {
@@ -9,16 +10,18 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
+import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels } from '../theme';
 
@@ -32,9 +35,12 @@ export default function WriteNoteScreen({
   initialNote?: string;
 }) {
   const { navigate, goHome } = useNav();
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [note, setNote] = useState(initialNote ?? '');
   const [busy, setBusy] = useState(false);
   const isEdit = initialNote !== undefined; // 기존 기록 편집 모드
+  const displayName = user?.nickname || user?.username || '○○○';
 
   const onSave = async () => {
     if (!note.trim()) {
@@ -75,110 +81,152 @@ export default function WriteNoteScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.inner}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.inner,
+          { paddingTop: insets.top + 15, paddingBottom: insets.bottom + 120 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
+        {/* 뒤로가기 — 코랄 원형 */}
         <TouchableOpacity
           onPress={() => navigate({ name: 'selectEmotion', date })}
           style={styles.back}
+          activeOpacity={0.8}
         >
-          <Text style={styles.backText}>‹ 뒤로</Text>
+          <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
 
-        <View style={styles.emotionWrap}>
-          <Image
-            source={emotionImages[emotion]}
-            style={styles.emotionImg}
-            resizeMode="contain"
-          />
-          <Text style={styles.emotionLabel}>{emotionLabels[emotion]}</Text>
-        </View>
+        {/* 타이틀 */}
+        <Text style={styles.title}>
+          {displayName}님이 느낀 오늘의 감정을{'\n'}한줄/두줄로 짧게 써주세요!
+        </Text>
 
-        <Text style={styles.title}>오늘은 어떤 하루였나요?</Text>
+        {/* 감정 이미지 (원형) */}
+        <Image
+          source={emotionImages[emotion]}
+          style={styles.emotionImg}
+          resizeMode="cover"
+        />
 
+        {/* 감정 라벨 (코랄 테두리 pill) */}
+        <Text style={styles.emotionLabel}>{emotionLabels[emotion]}</Text>
+
+        {/* 밑줄 입력 */}
         <TextInput
           style={styles.input}
-          placeholder="오늘의 무드를 한 줄로 남겨보세요"
+          placeholder="입력해주세요"
           placeholderTextColor="#999"
           value={note}
           onChangeText={setNote}
-          multiline
           autoFocus
         />
 
-        <View style={styles.actions}>
-          <TouchableOpacity
-            style={[styles.button, busy && styles.buttonDisabled]}
-            onPress={onSave}
-            disabled={busy}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.buttonText}>
-                {isEdit ? '수정하기' : '저장하기'}
-              </Text>
-            )}
+        {/* 편집 모드면 삭제 링크 */}
+        {isEdit && (
+          <TouchableOpacity style={styles.deleteButton} onPress={onDelete} disabled={busy}>
+            <Text style={styles.deleteText}>이 기록 삭제</Text>
           </TouchableOpacity>
+        )}
+      </ScrollView>
 
-          {isEdit && (
-            <TouchableOpacity
-              style={styles.deleteButton}
-              onPress={onDelete}
-              disabled={busy}
-            >
-              <Text style={styles.deleteText}>삭제</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      {/* 하단 고정 '다음(저장)' 버튼 */}
+      <TouchableOpacity
+        style={[styles.nextBtn, { bottom: insets.bottom + 24 }, busy && styles.disabled]}
+        activeOpacity={0.9}
+        onPress={onSave}
+        disabled={busy}
+      >
+        {busy ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.nextText}>{isEdit ? '수정' : '다음'}</Text>
+        )}
+      </TouchableOpacity>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  // 웹 .phone: #FFE8E3, 좌우 25
   container: { flex: 1, backgroundColor: colors.creamBg },
-  inner: { flex: 1, padding: 24 },
-  back: { paddingVertical: 8 },
-  backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  emotionWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
-  emotionImg: { width: 120, height: 120, marginBottom: 10 },
-  emotionLabel: {
-    color: colors.coral,
-    fontSize: 16,
+  inner: { paddingHorizontal: 25 },
+  // 웹 .emotion-back: 40 원형 코랄 + 그림자
+  back: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  backIcon: { color: '#fff', fontSize: 26, fontWeight: '700', marginTop: -2 },
+  // 웹 .emotion-title: 18px 700 #1A2B4B, line 1.4
+  title: {
+    color: colors.navyMid,
+    fontSize: 18,
     fontWeight: '700',
+    lineHeight: 25,
+    marginTop: 12,
+  },
+  // 웹 .emotion-img: 180 원형, margin 40 auto 70, 그림자
+  emotionImg: {
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    alignSelf: 'center',
+    marginTop: 40,
+    marginBottom: 20,
+    shadowColor: 'rgba(100,0,0,1)',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 15,
+    elevation: 6,
+  },
+  // 웹 .emotion-label: 코랄 테두리 pill, 가운데
+  emotionLabel: {
+    alignSelf: 'center',
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.coral,
     borderWidth: 2,
     borderColor: colors.coral,
     borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingVertical: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 22,
+    overflow: 'hidden',
   },
-  title: {
-    color: colors.navyMid,
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
+  // 웹 .note-input: 밑줄만, 16px
   input: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 16,
+    marginTop: 30,
+    borderBottomWidth: 2,
+    borderBottomColor: '#C5C5C5',
+    paddingVertical: 10,
     fontSize: 16,
-    minHeight: 120,
-    textAlignVertical: 'top',
+    color: colors.navyMid,
   },
-  actions: { marginTop: 'auto' },
-  button: {
+  deleteButton: { marginTop: 24, alignItems: 'center' },
+  deleteText: { color: '#C0392B', fontSize: 14, fontWeight: '600' },
+  // 웹 .emotion-next-btn: 하단 고정, 코랄, 80%, radius 22, 20px
+  nextBtn: {
+    position: 'absolute',
+    left: '10%',
+    right: '10%',
     backgroundColor: colors.coral,
-    borderRadius: 16,
-    paddingVertical: 16,
+    paddingVertical: 18,
+    borderRadius: 22,
     alignItems: 'center',
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: colors.white, fontSize: 18, fontWeight: '700' },
-  deleteButton: { paddingVertical: 14, alignItems: 'center' },
-  deleteText: { color: '#C0392B', fontSize: 15, fontWeight: '600' },
+  disabled: { opacity: 0.6 },
+  nextText: { color: '#fff', fontSize: 20, fontWeight: '600' },
 });

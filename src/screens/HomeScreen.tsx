@@ -1,27 +1,25 @@
 /**
- * 홈 화면 — 로그인 직후 진입.
- * API 연동이 실제로 되는지 확인하는 화면: 내 정보 + 최근 무드 목록 + 인사이트 요약.
+ * 홈 화면 — 웹(moozy/templates/moozy/home.html + home.css)을 그대로 재현.
+ * 구성: 상단 텍스트(타이틀/구분선/날짜/상태) → 캐릭터 → '일기쓰기' 버튼.
+ * (웹 홈은 대시보드가 아니라 '오늘 무드 기록' 한 장 화면이다.)
  */
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { characterImage, emotionImages } from '../assets';
-import { useAuth } from '../auth/AuthContext';
 import * as api from '../api/moozy';
+import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { bgGradient, colors } from '../theme';
+import { bgGradient, colors, emotionLabels } from '../theme';
 
 function todayISO(): string {
   const d = new Date();
@@ -30,211 +28,193 @@ function todayISO(): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+// 웹과 동일한 '2026년 06월 29일 일요일' 포맷.
+function todayLabel(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const week = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+  return `${y}년 ${m}월 ${day}일 ${week}요일`;
+}
+
 export default function HomeScreen() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { navigate } = useNav();
   const insets = useSafeAreaInsets();
-  const [moods, setMoods] = useState<api.Mood[]>([]);
-  const [insight, setInsight] = useState<api.Insight | null>(null);
+  const [todayMood, setTodayMood] = useState<api.Mood | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    const [m, ins] = await Promise.all([api.listMoods(), api.getInsights()]);
-    setMoods(m);
-    setInsight(ins);
-  }, []);
-
+  // 화면 진입 시 오늘 무드 1건만 확인(있으면 캐릭터/상태문구/버튼이 바뀐다).
   useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await load();
-    } finally {
-      setRefreshing(false);
-    }
-  };
+    let alive = true;
+    (async () => {
+      try {
+        const moods = await api.listMoods();
+        if (!alive) return;
+        const today = todayISO();
+        setTodayMood(moods.find((m) => m.date === today) ?? null);
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color={colors.coral} size="large" />
+      <View style={styles.root}>
+        <LinearGradient
+          colors={bgGradient.colors}
+          locations={bgGradient.locations}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.coral} size="large" />
+        </View>
       </View>
     );
   }
 
-  // 가장 최근 무드의 캐릭터(없으면 기본 캐릭터)
-  const latest = moods[0];
+  const hasEntry = !!todayMood;
   const heroImage =
-    latest && emotionImages[latest.emotion]
-      ? emotionImages[latest.emotion]
+    todayMood && emotionImages[todayMood.emotion]
+      ? emotionImages[todayMood.emotion]
       : characterImage;
+
+  const nickname = user?.nickname || user?.username || '○○○';
+  const statusText = hasEntry
+    ? `오늘은 '${emotionLabels[todayMood!.emotion] ?? todayMood!.emotion_label}' 무드를 기록했어요.`
+    : '오늘은 아직 무드를 기록하지 않았어요.';
 
   return (
     <View style={styles.root}>
-      {/* 그라데이션을 화면 전체에 깔고, 그 위에 투명 ScrollView를 올린다.
-          (ScrollView 가 그라데이션을 덮어 하단이 남색으로 비치던 문제 방지) */}
       <LinearGradient
         colors={bgGradient.colors}
         locations={bgGradient.locations}
         style={StyleSheet.absoluteFill}
       />
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.coral} />
-        }
+      {/* 웹 .phone: 좌우 25px, space-between 으로 텍스트-캐릭터-버튼 분배 */}
+      <View
+        style={[
+          styles.phone,
+          { paddingTop: insets.top + 15, paddingBottom: insets.bottom + 16 },
+        ]}
       >
-        <View style={styles.header}>
-          <Text style={styles.greeting}>{user?.nickname ?? '○○○'}님</Text>
-          <TouchableOpacity onPress={signOut}>
-            <Text style={styles.logout}>로그아웃</Text>
-          </TouchableOpacity>
+        {/* 상단 텍스트 블록 */}
+        <View style={styles.textWrap}>
+          <Text style={styles.title}>
+            {nickname}님! 오늘은 어떤 무드의{'\n'}하루를 보내셨나요?
+          </Text>
+          <View style={styles.divider} />
+          <Text style={styles.date}>{todayLabel()}</Text>
+          <Text style={styles.status}>{statusText}</Text>
         </View>
-        <Text style={styles.subtitle}>오늘은 어떤 무드의 하루였나요?</Text>
 
         {/* 캐릭터 */}
-        <View style={styles.heroWrap}>
-          <Image source={heroImage} style={styles.hero} resizeMode="contain" />
+        <View style={styles.characterWrap}>
+          <Image source={heroImage} style={styles.character} resizeMode="contain" />
         </View>
 
         {/* 일기쓰기 버튼 */}
         <TouchableOpacity
           style={styles.writeButton}
-          onPress={() => navigate({ name: 'selectEmotion', date: todayISO() })}
-        >
-          <Text style={styles.writeButtonText}>오늘의 무드 기록하기</Text>
-        </TouchableOpacity>
-
-        {/* 인사이트 요약 */}
-      {insight?.summary_message && (
-        <View style={styles.card}>
-          <Text style={styles.cardBadge}>요약</Text>
-          <Text style={styles.cardText}>{insight.summary_message}</Text>
-        </View>
-      )}
-
-      {/* 패턴 통계 */}
-      {insight && insight.stats.streak > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.cardBadge}>패턴</Text>
-          {insight.stats.month_positive_ratio != null && (
-            <Text style={styles.cardText}>
-              이번 달 긍정 비율 {insight.stats.month_positive_ratio}%
-            </Text>
-          )}
-          <Text style={styles.cardText}>
-            {insight.stats.streak}일 연속 기록 중이에요
-          </Text>
-        </View>
-      )}
-
-      {/* 최근 무드 목록 */}
-      <Text style={styles.sectionTitle}>최근 기록</Text>
-      {moods.length === 0 ? (
-        <Text style={styles.empty}>아직 기록이 없어요. 첫 무드를 기록해볼까요?</Text>
-      ) : (
-        moods.slice(0, 10).map((m) => (
-          <TouchableOpacity
-            key={m.date}
-            style={styles.moodRow}
-            onPress={() =>
+          activeOpacity={0.9}
+          onPress={() => {
+            if (hasEntry && todayMood) {
+              // 이미 기록 있으면 바로 수정 화면으로
               navigate({
                 name: 'writeNote',
-                emotion: m.emotion,
-                date: m.date,
-                initialNote: m.note,
-              })
+                emotion: todayMood.emotion,
+                date: todayMood.date,
+                initialNote: todayMood.note,
+              });
+            } else {
+              navigate({ name: 'selectEmotion', date: todayISO() });
             }
-          >
-            <Image
-              source={emotionImages[m.emotion] ?? characterImage}
-              style={styles.moodIcon}
-              resizeMode="contain"
-            />
-            <View style={styles.moodBody}>
-              <Text style={styles.moodDate}>
-                {m.date} · {m.emotion_label}
-              </Text>
-              <Text style={styles.moodNote} numberOfLines={1}>
-                {m.note}
-              </Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </TouchableOpacity>
-        ))
-      )}
-      </ScrollView>
+          }}
+        >
+          <Text style={styles.writeButtonText}>
+            {hasEntry ? '일기 수정' : '일기쓰기'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.navy },
-  scroll: { flex: 1, backgroundColor: 'transparent' },
-  container: { flex: 1, backgroundColor: colors.navy },
-  center: { justifyContent: 'center', alignItems: 'center' },
-  content: { padding: 24, paddingBottom: 48 },
-  heroWrap: { alignItems: 'center', marginVertical: 24 },
-  hero: { width: 200, height: 200 },
-  header: {
-    flexDirection: 'row',
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  // 웹 .phone: padding 0 25px, flex column, space-between
+  phone: {
+    flex: 1,
+    paddingHorizontal: 25,
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  greeting: { color: colors.coral, fontSize: 24, fontWeight: '800' },
-  logout: { color: colors.textGray, fontSize: 13 },
-  subtitle: { color: colors.textGray, fontSize: 15, marginTop: 6, marginBottom: 20 },
-  writeButton: {
-    backgroundColor: colors.coral,
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  writeButtonText: { color: colors.white, fontSize: 17, fontWeight: '700' },
-  card: {
-    backgroundColor: 'rgba(255,244,241,0.1)',
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 14,
-  },
-  cardBadge: {
-    color: colors.navyMid,
-    backgroundColor: colors.cream,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 3,
-    borderRadius: 20,
-    fontSize: 12,
-    fontWeight: '700',
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  cardText: { color: colors.textLight, fontSize: 14, lineHeight: 22 },
-  sectionTitle: {
+  // 웹 .home-text-wrapper: color #FFB39B
+  textWrap: {},
+  // 웹 .home-title: 16px, weight 600, #EE8F78, line-height 1.4
+  title: {
     color: colors.coral,
     fontSize: 16,
-    fontWeight: '700',
-    marginTop: 12,
-    marginBottom: 12,
+    fontWeight: '600',
+    lineHeight: 22,
   },
-  empty: { color: colors.textGray, fontSize: 14 },
-  moodRow: {
-    flexDirection: 'row',
+  // 웹 .home-divider: 100% x 2px, #fff, margin 16 0
+  divider: {
+    height: 2,
+    backgroundColor: '#fff',
+    marginVertical: 16,
+  },
+  // 웹 .home-date: #E3E3E3, 14px, weight 600, line-height 22
+  date: {
+    color: '#E3E3E3',
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 22,
+  },
+  // 웹 .home-status: #EE8F78, 14px, weight 800, line-height 22, margin-bottom 60
+  status: {
+    color: colors.coral,
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 22,
+    marginBottom: 60,
+  },
+  // 웹 .home-character: center, margin 20 0 60
+  characterWrap: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255,244,241,0.08)',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
+    marginVertical: 20,
+    marginBottom: 60,
   },
-  moodIcon: { width: 40, height: 40 },
-  moodBody: { flex: 1, marginLeft: 12 },
-  moodDate: { color: colors.textGray, fontSize: 12 },
-  moodNote: { color: colors.white, fontSize: 14, marginTop: 2 },
-  chevron: { color: colors.textGray, fontSize: 22, marginLeft: 8 },
+  // 웹 .home-character img: width 250 + drop-shadow
+  character: {
+    width: 250,
+    height: 250,
+    // 웹 drop-shadow(0 16 20 rgba(0,0,0,0.3)) 근사
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  // 웹 .home-write-button: 80% 너비, padding 16 0, #EE8F78, radius 20, 19px weight 600
+  writeButton: {
+    width: '80%',
+    alignSelf: 'center',
+    paddingVertical: 16,
+    backgroundColor: colors.coral,
+    borderRadius: 20,
+    alignItems: 'center',
+    marginTop: 20,
+    marginBottom: 40,
+  },
+  writeButtonText: {
+    color: '#fff',
+    fontSize: 19,
+    fontWeight: '600',
+  },
 });
