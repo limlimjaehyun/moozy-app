@@ -15,7 +15,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE": "https://moozy.onrender.com"
-      }
+      },
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -24,7 +25,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE": "https://moozy.onrender.com"
-      }
+      },
+      "environment": "production"
     }
   },
   "submit": {
