@@ -16,14 +16,11 @@ export const emotionImages: Record<string, ImageSourcePropType> = {
 
 export const characterImage: ImageSourcePropType = require('../assets/emotions/character.png');
 
-// UI 에셋 (로고, 카카오 버튼 등)
+// UI 에셋 (로고, 카카오 버튼 등). 실제 화면에서 쓰는 것만 둔다.
 export const ui = {
   logo: require('../assets/ui/mozy-logo.png') as ImageSourcePropType,
   icon: require('../assets/ui/mozy_icon.png') as ImageSourcePropType,
   kakaoButton: require('../assets/ui/kakao_login_btn.png') as ImageSourcePropType,
-  kakaoBubble: require('../assets/ui/kakao-bubble.png') as ImageSourcePropType,
-  backBtn: require('../assets/ui/back_btn.png') as ImageSourcePropType,
-  endIcon: require('../assets/ui/end_icon.png') as ImageSourcePropType,
   sliderBar: require('../assets/ui/slider_bar.png') as ImageSourcePropType,
 };
 
