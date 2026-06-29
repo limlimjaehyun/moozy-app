@@ -74,12 +74,16 @@ export default function HomeScreen() {
       : characterImage;
 
   return (
-    <LinearGradient
-      colors={bgGradient.colors}
-      locations={bgGradient.locations}
-      style={styles.container}
-    >
+    <View style={styles.root}>
+      {/* 그라데이션을 화면 전체에 깔고, 그 위에 투명 ScrollView를 올린다.
+          (ScrollView 가 그라데이션을 덮어 하단이 남색으로 비치던 문제 방지) */}
+      <LinearGradient
+        colors={bgGradient.colors}
+        locations={bgGradient.locations}
+        style={StyleSheet.absoluteFill}
+      />
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.coral} />
@@ -165,11 +169,13 @@ export default function HomeScreen() {
         ))
       )}
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.navy },
+  scroll: { flex: 1, backgroundColor: 'transparent' },
   container: { flex: 1, backgroundColor: colors.navy },
   center: { justifyContent: 'center', alignItems: 'center' },
   content: { padding: 24, paddingBottom: 48 },

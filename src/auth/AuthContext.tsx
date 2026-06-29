@@ -14,7 +14,7 @@ import React, {
 
 import { AuthError } from '../api/client';
 import * as api from '../api/moozy';
-import { clearTokens, getAccess } from '../api/tokenStore';
+import { clearTokens, getAccess, resetOnboarded } from '../api/tokenStore';
 
 type AuthState = {
   user: api.User | null;
@@ -68,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       signOut: async () => {
         await clearTokens();
+        await resetOnboarded(); // 로그아웃하면 온보딩을 다시 보여준다
         setUser(null);
       },
       refreshUser: async () => {

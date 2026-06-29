@@ -68,9 +68,11 @@ function Root() {
   // null = 확인 중, true/false = 온보딩 본 적 여부
   const [onboarded, setOnboardedState] = useState<boolean | null>(null);
 
+  // user 가 바뀔 때(특히 로그아웃 시)마다 온보딩 여부를 다시 읽는다.
+  // 로그아웃하면 resetOnboarded() 로 플래그가 지워져 온보딩이 다시 보인다.
   useEffect(() => {
     isOnboarded().then(setOnboardedState);
-  }, []);
+  }, [user]);
 
   if (loading || onboarded === null) {
     return (

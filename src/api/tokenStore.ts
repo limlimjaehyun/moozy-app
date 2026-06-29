@@ -67,3 +67,7 @@ export async function isOnboarded(): Promise<boolean> {
 export async function setOnboarded(): Promise<void> {
   await setItem(ONBOARDED_KEY, '1');
 }
+
+export async function resetOnboarded(): Promise<void> {
+  await deleteItem(ONBOARDED_KEY);
+}
