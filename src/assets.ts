@@ -24,4 +24,25 @@ export const ui = {
   kakaoBubble: require('../assets/ui/kakao-bubble.png') as ImageSourcePropType,
   backBtn: require('../assets/ui/back_btn.png') as ImageSourcePropType,
   endIcon: require('../assets/ui/end_icon.png') as ImageSourcePropType,
+  sliderBar: require('../assets/ui/slider_bar.png') as ImageSourcePropType,
+};
+
+// 하단 네비 아이콘 (웹 SVG → PNG 변환). active(_n)=선택, inactive(_p)=비활성.
+export const navIcons: Record<string, { active: ImageSourcePropType; inactive: ImageSourcePropType }> = {
+  home: {
+    active: require('../assets/nav/home_n.png'),
+    inactive: require('../assets/nav/home_p.png'),
+  },
+  calendar: {
+    active: require('../assets/nav/calendar_n.png'),
+    inactive: require('../assets/nav/calrndar_p.png'),
+  },
+  insight: {
+    active: require('../assets/nav/insight_n.png'),
+    inactive: require('../assets/nav/insight_p.png'),
+  },
+  mypage: {
+    active: require('../assets/nav/mypage_n.png'),
+    inactive: require('../assets/nav/mypage_p.png'),
+  },
 };

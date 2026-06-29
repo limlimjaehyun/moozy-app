@@ -125,16 +125,19 @@ export default function CalendarScreen() {
                 style={styles.cell}
                 onPress={() => onDayPress(day)}
               >
-                {mood ? (
-                  <Image
-                    source={emotionImages[mood.emotion]}
-                    style={styles.cellIcon}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <Text style={styles.cellDay}>{day}</Text>
-                )}
-                {mood && <Text style={styles.cellDaySmall}>{day}</Text>}
+                {/* 아이콘 영역: 항상 같은 높이를 차지해 격자가 밀리지 않게 한다 */}
+                <View style={styles.cellIconSlot}>
+                  {mood && (
+                    <Image
+                      source={emotionImages[mood.emotion]}
+                      style={styles.cellIcon}
+                      resizeMode="contain"
+                    />
+                  )}
+                </View>
+                <Text style={[styles.cellDay, mood && styles.cellDayWithMood]}>
+                  {day}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -167,11 +170,13 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: {
     width: `${100 / 7}%`,
-    aspectRatio: 1,
+    height: 60, // 고정 높이로 모든 셀 정렬 통일
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 4,
   },
-  cellDay: { color: colors.textGray, fontSize: 15 },
+  cellIconSlot: { height: 36, justifyContent: 'center' },
   cellIcon: { width: 34, height: 34 },
-  cellDaySmall: { color: colors.textGray, fontSize: 10, marginTop: 1 },
+  cellDay: { color: colors.textGray, fontSize: 14, marginTop: 2 },
+  cellDayWithMood: { color: colors.white, fontWeight: '600', fontSize: 11 },
 });

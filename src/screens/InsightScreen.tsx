@@ -14,7 +14,7 @@ import {
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { emotionImages } from '../assets';
+import { emotionImages, ui } from '../assets';
 import * as api from '../api/moozy';
 import { colors } from '../theme';
 
@@ -44,29 +44,21 @@ function PeriodCard({
         </Text>
       </View>
       {period.max_mood && (
-        <View style={styles.moodPair}>
-          <View style={styles.moodChipSmall}>
-            {period.min_mood && emotionImages[period.min_mood] && (
-              <Image
-                source={emotionImages[period.min_mood]}
-                style={styles.chipImgSmall}
-                resizeMode="contain"
-              />
-            )}
-            <Text style={styles.moodChipSmallText}>
-              {period.min_mood_label}
-            </Text>
-          </View>
-          <View style={styles.moodChipBig}>
-            {emotionImages[period.max_mood] && (
-              <Image
-                source={emotionImages[period.max_mood]}
-                style={styles.chipImgBig}
-                resizeMode="contain"
-              />
-            )}
-            <Text style={styles.moodChipBigText}>{period.max_mood_label}</Text>
-          </View>
+        <View style={styles.slider}>
+          {/* 슬라이더 바 위에 작은 아이콘(적게 느낌, 왼쪽) + 큰 아이콘(많이 느낌, 오른쪽) */}
+          <Image source={ui.sliderBar} style={styles.sliderBar} resizeMode="stretch" />
+          {period.min_mood && emotionImages[period.min_mood] && (
+            <Image
+              source={emotionImages[period.min_mood]}
+              style={[styles.sliderIconSmall, { left: '12%' }]}
+              resizeMode="contain"
+            />
+          )}
+          <Image
+            source={emotionImages[period.max_mood]}
+            style={[styles.sliderIconBig, { right: '8%' }]}
+            resizeMode="contain"
+          />
         </View>
       )}
     </View>
@@ -184,18 +176,33 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
   },
-  moodPair: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    marginTop: 18,
+  slider: {
+    height: 90,
+    marginTop: 16,
+    justifyContent: 'center',
   },
-  moodChipSmall: { alignItems: 'center' },
-  chipImgSmall: { width: 50, height: 50, marginBottom: 4 },
-  moodChipSmallText: { color: colors.textLight, fontWeight: '700', fontSize: 12 },
-  moodChipBig: { alignItems: 'center' },
-  chipImgBig: { width: 80, height: 80, marginBottom: 4 },
-  moodChipBigText: { color: colors.textLight, fontWeight: '800', fontSize: 14 },
+  sliderBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 16,
+    marginTop: -8,
+  },
+  sliderIconSmall: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    top: '50%',
+    marginTop: -24,
+  },
+  sliderIconBig: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    top: '50%',
+    marginTop: -40,
+  },
   patternList: { marginTop: 12, gap: 8 },
   patternLine: { color: colors.textLight, fontSize: 14, lineHeight: 22 },
   summaryCard: {

@@ -1,43 +1,69 @@
 /**
- * JWT 토큰 안전 저장소.
+ * JWT 토큰 저장소.
  *
- * SecureStore(iOS Keychain / Android Keystore)에 access/refresh 토큰을 보관한다.
- * 평문 AsyncStorage 가 아니라 OS 보안 저장소를 써서 토큰 유출 위험을 줄인다.
+ * 네이티브(iOS/Android): SecureStore(Keychain/Keystore)로 안전 저장.
+ * 웹: SecureStore 가 동작하지 않으므로 localStorage 로 폴백한다.
+ *   (웹은 개발/미리보기 용도이고, 실제 배포 타깃은 네이티브 앱)
  */
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 const ACCESS_KEY = 'moozy_access';
 const REFRESH_KEY = 'moozy_refresh';
+const ONBOARDED_KEY = 'moozy_onboarded';
+
+const isWeb = Platform.OS === 'web';
+
+async function setItem(key: string, value: string): Promise<void> {
+  if (isWeb) {
+    window.localStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function getItem(key: string): Promise<string | null> {
+  if (isWeb) {
+    return window.localStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+async function deleteItem(key: string): Promise<void> {
+  if (isWeb) {
+    window.localStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
 
 export async function saveTokens(access: string, refresh: string): Promise<void> {
-  await SecureStore.setItemAsync(ACCESS_KEY, access);
-  await SecureStore.setItemAsync(REFRESH_KEY, refresh);
+  await setItem(ACCESS_KEY, access);
+  await setItem(REFRESH_KEY, refresh);
 }
 
 export async function getAccess(): Promise<string | null> {
-  return SecureStore.getItemAsync(ACCESS_KEY);
+  return getItem(ACCESS_KEY);
 }
 
 export async function getRefresh(): Promise<string | null> {
-  return SecureStore.getItemAsync(REFRESH_KEY);
+  return getItem(REFRESH_KEY);
 }
 
 export async function saveAccess(access: string): Promise<void> {
-  await SecureStore.setItemAsync(ACCESS_KEY, access);
+  await setItem(ACCESS_KEY, access);
 }
 
 export async function clearTokens(): Promise<void> {
-  await SecureStore.deleteItemAsync(ACCESS_KEY);
-  await SecureStore.deleteItemAsync(REFRESH_KEY);
+  await deleteItem(ACCESS_KEY);
+  await deleteItem(REFRESH_KEY);
 }
 
 // 온보딩(앱 첫 진입 안내)을 본 적 있는지 — 한 번만 보여주기 위함.
-const ONBOARDED_KEY = 'moozy_onboarded';
-
 export async function isOnboarded(): Promise<boolean> {
-  return (await SecureStore.getItemAsync(ONBOARDED_KEY)) === '1';
+  return (await getItem(ONBOARDED_KEY)) === '1';
 }
 
 export async function setOnboarded(): Promise<void> {
-  await SecureStore.setItemAsync(ONBOARDED_KEY, '1');
+  await setItem(ONBOARDED_KEY, '1');
 }
