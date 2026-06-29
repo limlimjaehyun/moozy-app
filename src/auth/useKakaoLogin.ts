@@ -1,59 +1,85 @@
 /**
- * 카카오 OAuth 로그인 훅 (expo-auth-session, 인가코드 방식).
+ * 카카오 OAuth 로그인 훅 (인가코드 방식, 백엔드 콜백 브리지 경유).
  *
- * 흐름:
- *   1) 카카오 인가 페이지를 띄워 사용자가 로그인
- *   2) 인가코드(code) + redirect_uri 를 받음
- *   3) 백엔드 /auth/kakao/ 로 보내면 서버가 code→token 교환 후 MOOZY JWT 발급
+ * 카카오는 Redirect URI 로 커스텀 스킴(moozy://)을 허용하지 않고 http/https
+ * 만 받는다. 그래서:
+ *   1) 카카오 인가 페이지를 redirect_uri = 백엔드 https 콜백으로 띄움
+ *   2) 카카오 → 백엔드 /auth/kakao/app-callback/?code=XXX 로 리다이렉트
+ *   3) 그 브리지 페이지가 moozy://kakao?code=XXX 딥링크로 앱에 복귀
+ *   4) 앱이 code 를 받아 백엔드 /api/v1/auth/kakao/ 로 보내 MOOZY JWT 발급
  *
- * Expo Go 에서 동작한다(네이티브 SDK 불필요).
+ * WebBrowser.openAuthSessionAsync 로 앱 내장 브라우저(SFSafariViewController /
+ * Custom Tabs)를 열어 처리한다. Expo Go·빌드 모두 동작.
  */
-import { makeRedirectUri, useAuthRequest } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect } from 'react';
+import { useState } from 'react';
 
-import { KAKAO_REST_KEY } from '../api/config';
+import { KAKAO_REDIRECT_URI, KAKAO_REST_KEY } from '../api/config';
 import { useAuth } from './AuthContext';
 
 WebBrowser.maybeCompleteAuthSession();
 
-// 카카오 OAuth 엔드포인트(고정).
-const discovery = {
-  authorizationEndpoint: 'https://kauth.kakao.com/oauth/authorize',
-  tokenEndpoint: 'https://kauth.kakao.com/oauth/token',
-};
+const KAKAO_AUTHORIZE_URL = 'https://kauth.kakao.com/oauth/authorize';
+
+// 브리지가 code 를 되돌려주는 앱 딥링크.
+const APP_RETURN_URL = 'moozy://kakao';
+
+function buildAuthorizeUrl(): string {
+  const params = new URLSearchParams({
+    client_id: KAKAO_REST_KEY,
+    redirect_uri: KAKAO_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'profile_nickname',
+  });
+  return `${KAKAO_AUTHORIZE_URL}?${params.toString()}`;
+}
 
 export function useKakaoLogin(onError?: (msg: string) => void) {
   const { signInKakaoCode } = useAuth();
+  const [busy, setBusy] = useState(false);
 
-  // Expo 프록시 없이 앱 스킴으로 리다이렉트(Expo Go: exp://..., 빌드: moozy://).
-  const redirectUri = makeRedirectUri({ scheme: 'moozy' });
+  const login = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(
+        buildAuthorizeUrl(),
+        APP_RETURN_URL,
+      );
 
-  const [request, response, promptAsync] = useAuthRequest(
-    {
-      clientId: KAKAO_REST_KEY,
-      redirectUri,
-      responseType: 'code',
-      scopes: ['profile_nickname'],
-      usePKCE: false,
-    },
-    discovery,
-  );
+      if (result.type !== 'success' || !result.url) {
+        // 사용자가 창을 닫았거나 취소.
+        if (result.type === 'cancel' || result.type === 'dismiss') {
+          onError?.('카카오 로그인이 취소되었어요.');
+        } else {
+          onError?.('카카오 로그인에 실패했어요. 다시 시도해주세요.');
+        }
+        return;
+      }
 
-  useEffect(() => {
-    if (response?.type === 'success' && response.params.code) {
-      signInKakaoCode(response.params.code, redirectUri).catch(() => {
-        onError?.('카카오 로그인에 실패했어요. 다시 시도해주세요.');
-      });
-    } else if (response?.type === 'error') {
-      onError?.('카카오 로그인이 취소되었어요.');
+      // moozy://kakao?code=XXX (또는 ?error=XXX) 파싱.
+      const query = result.url.split('?')[1] ?? '';
+      const params = new URLSearchParams(query);
+      const code = params.get('code');
+      const error = params.get('error');
+
+      if (error || !code) {
+        onError?.('카카오 로그인이 취소되었어요.');
+        return;
+      }
+
+      // 백엔드가 code→token 교환할 때 쓸 redirect_uri 는 인가요청과 동일해야 한다.
+      await signInKakaoCode(code, KAKAO_REDIRECT_URI);
+    } catch {
+      onError?.('카카오 로그인에 실패했어요. 다시 시도해주세요.');
+    } finally {
+      setBusy(false);
     }
-    // redirectUri 는 매 렌더 동일하므로 의존성에서 제외해도 안전
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [response]);
+  };
 
   return {
-    ready: !!request && !!KAKAO_REST_KEY,
-    login: () => promptAsync(),
+    ready: !!KAKAO_REST_KEY,
+    busy,
+    login,
   };
 }

@@ -17,3 +17,12 @@ export const API_V1 = `${API_BASE}/api/v1`;
  * EXPO_PUBLIC_KAKAO_REST_KEY 환경변수로 주입한다.
  */
 export const KAKAO_REST_KEY = process.env.EXPO_PUBLIC_KAKAO_REST_KEY || '';
+
+/**
+ * 카카오 로그인 redirect_uri.
+ * 카카오는 커스텀 스킴(moozy://)을 Redirect URI 로 허용하지 않으므로,
+ * 백엔드의 앱 전용 콜백 브리지(https)를 쓴다. 이 페이지가 인가코드를
+ * moozy://kakao?code=... 딥링크로 앱에 되돌려준다.
+ * 카카오 콘솔의 'Redirect URI' 에 이 값과 정확히 같은 주소가 등록돼 있어야 한다.
+ */
+export const KAKAO_REDIRECT_URI = `${API_BASE}/auth/kakao/app-callback/`;
