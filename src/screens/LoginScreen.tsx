@@ -22,10 +22,12 @@ import { characterImage, ui } from '../assets';
 import { useAuth } from '../auth/AuthContext';
 import { useKakaoLogin } from '../auth/useKakaoLogin';
 import { colors } from '../theme';
+import RegisterScreen from './RegisterScreen';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  const [showRegister, setShowRegister] = useState(false);
   const kakao = useKakaoLogin(setKakaoError);
   const [kakaoErr, setKakaoErrState] = useState<string | null>(null);
   function setKakaoError(msg: string) {
@@ -58,6 +60,10 @@ export default function LoginScreen() {
       setBusy(false);
     }
   };
+
+  if (showRegister) {
+    return <RegisterScreen onBack={() => setShowRegister(false)} />;
+  }
 
   return (
     <KeyboardAvoidingView
@@ -116,7 +122,7 @@ export default function LoginScreen() {
 
       {/* 카카오 로그인 버튼 (Figma: 노란 이미지 버튼) */}
       <TouchableOpacity
-        style={[styles.kakaoButton, { marginBottom: insets.bottom + 20 }]}
+        style={[styles.kakaoButton, { marginBottom: 12 }]}
         activeOpacity={0.9}
         onPress={() => {
           if (kakao.ready) {
@@ -129,6 +135,14 @@ export default function LoginScreen() {
         }}
       >
         <Image source={ui.kakaoButton} style={styles.kakaoImg} resizeMode="stretch" />
+      </TouchableOpacity>
+
+      {/* 이메일 회원가입 */}
+      <TouchableOpacity
+        style={[styles.registerLink, { marginBottom: insets.bottom + 16 }]}
+        onPress={() => setShowRegister(true)}
+      >
+        <Text style={styles.registerText}>이메일로 회원가입</Text>
       </TouchableOpacity>
     </KeyboardAvoidingView>
   );
@@ -172,4 +186,11 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.6 },
   kakaoButton: { width: 340, height: 51 },
   kakaoImg: { width: '100%', height: '100%', borderRadius: 8 },
+  registerLink: { paddingVertical: 8 },
+  registerText: {
+    color: colors.textGray,
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
 });

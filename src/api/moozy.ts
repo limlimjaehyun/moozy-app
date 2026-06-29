@@ -92,6 +92,24 @@ export async function loginWithKakaoCode(
   return data.user;
 }
 
+export async function register(
+  username: string,
+  password: string,
+  nickname?: string,
+): Promise<User> {
+  const data = await apiFetch<{
+    access: string;
+    refresh: string;
+    user: User;
+  }>('/auth/register/', {
+    method: 'POST',
+    body: { username, password, ...(nickname ? { nickname } : {}) },
+    auth: false,
+  });
+  await saveTokens(data.access, data.refresh);
+  return data.user;
+}
+
 export function getMe(): Promise<User> {
   return apiFetch<User>('/auth/me/');
 }
