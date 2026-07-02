@@ -118,13 +118,77 @@ export function updateNickname(nickname: string): Promise<User> {
   return apiFetch<User>('/auth/me/', { method: 'PATCH', body: { nickname } });
 }
 
+// ---- 계정 관리 ----
+/** 로그인 상태에서 비밀번호 변경. */
+export function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ detail: string }> {
+  return apiFetch('/auth/password/change/', {
+    method: 'POST',
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
+/** 비밀번호 재설정 요청(이메일/아이디). 존재 여부와 무관하게 항상 성공 응답. */
+export function requestPasswordReset(username: string): Promise<{ detail: string }> {
+  return apiFetch('/auth/password/reset/', {
+    method: 'POST',
+    body: { username },
+    auth: false,
+  });
+}
+
+/** 재설정 토큰(uid+token)으로 새 비밀번호 확정. */
+export function confirmPasswordReset(
+  uid: string,
+  token: string,
+  newPassword: string,
+): Promise<{ detail: string }> {
+  return apiFetch('/auth/password/reset/confirm/', {
+    method: 'POST',
+    body: { uid, token, new_password: newPassword },
+    auth: false,
+  });
+}
+
+/** 회원 탈퇴(계정+모든 기록 삭제). 비번 계정은 password 필요. */
+export function deleteAccount(password?: string): Promise<void> {
+  return apiFetch<void>('/auth/delete/', {
+    method: 'DELETE',
+    body: password ? { password } : {},
+  });
+}
+
+// ---- 데이터 내보내기 ----
+/** 내 무드 기록 전체를 JSON 으로 받는다(백업용). */
+export function exportMoodsJson(): Promise<{
+  app: string;
+  user: string;
+  exported_count: number;
+  moods: Mood[];
+}> {
+  return apiFetch('/export/?type=json');
+}
+
 // ---- 무드 ----
-export function listMoods(year?: number, month?: number): Promise<Mood[]> {
+export function listMoods(
+  year?: number,
+  month?: number,
+  opts?: { q?: string; emotion?: string },
+): Promise<Mood[]> {
   const params = new URLSearchParams();
   if (year) params.set('year', String(year));
   if (month) params.set('month', String(month));
+  if (opts?.q) params.set('q', opts.q);
+  if (opts?.emotion) params.set('emotion', opts.emotion);
   const qs = params.toString();
   return apiFetch<Mood[]>(`/moods/${qs ? `?${qs}` : ''}`);
+}
+
+/** 메모 검색 전용(전체 기간에서 q/emotion 로 찾기). */
+export function searchMoods(opts: { q?: string; emotion?: string }): Promise<Mood[]> {
+  return listMoods(undefined, undefined, opts);
 }
 
 export function getMood(date: string): Promise<Mood> {

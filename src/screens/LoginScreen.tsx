@@ -22,12 +22,14 @@ import { characterImage, ui } from '../assets';
 import { useAuth } from '../auth/AuthContext';
 import { useKakaoLogin } from '../auth/useKakaoLogin';
 import { colors } from '../theme';
+import ForgotPasswordScreen from './ForgotPasswordScreen';
 import RegisterScreen from './RegisterScreen';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
   const [showRegister, setShowRegister] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
   const kakao = useKakaoLogin(setKakaoError);
   const [kakaoErr, setKakaoErrState] = useState<string | null>(null);
   function setKakaoError(msg: string) {
@@ -63,6 +65,10 @@ export default function LoginScreen() {
 
   if (showRegister) {
     return <RegisterScreen onBack={() => setShowRegister(false)} />;
+  }
+
+  if (showForgot) {
+    return <ForgotPasswordScreen onBack={() => setShowForgot(false)} />;
   }
 
   return (
@@ -137,13 +143,16 @@ export default function LoginScreen() {
         <Image source={ui.kakaoButton} style={styles.kakaoImg} resizeMode="stretch" />
       </TouchableOpacity>
 
-      {/* 이메일 회원가입 */}
-      <TouchableOpacity
-        style={[styles.registerLink, { marginBottom: insets.bottom + 16 }]}
-        onPress={() => setShowRegister(true)}
-      >
-        <Text style={styles.registerText}>이메일로 회원가입</Text>
-      </TouchableOpacity>
+      {/* 이메일 회원가입 / 비밀번호 찾기 */}
+      <View style={[styles.linkRow, { marginBottom: insets.bottom + 16 }]}>
+        <TouchableOpacity style={styles.registerLink} onPress={() => setShowRegister(true)}>
+          <Text style={styles.registerText}>이메일로 회원가입</Text>
+        </TouchableOpacity>
+        <Text style={styles.linkDivider}>·</Text>
+        <TouchableOpacity style={styles.registerLink} onPress={() => setShowForgot(true)}>
+          <Text style={styles.registerText}>비밀번호 찾기</Text>
+        </TouchableOpacity>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -186,6 +195,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.6 },
   kakaoButton: { width: 340, height: 51 },
   kakaoImg: { width: '100%', height: '100%', borderRadius: 8 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  linkDivider: { color: colors.textGray, marginHorizontal: 10 },
   registerLink: { paddingVertical: 8 },
   registerText: {
     color: colors.textGray,

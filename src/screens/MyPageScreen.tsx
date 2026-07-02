@@ -18,10 +18,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../api/client';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
+import { useNav } from '../nav/Navigator';
 import { colors } from '../theme';
 
 export default function MyPageScreen() {
   const { user, signOut, refreshUser } = useAuth();
+  const { navigate } = useNav();
   const insets = useSafeAreaInsets();
 
   const [editing, setEditing] = useState(false);
@@ -97,12 +99,13 @@ export default function MyPageScreen() {
         </View>
       )}
 
-      {/* 메뉴 리스트 (웹 순서) */}
+      {/* 메뉴 리스트 */}
       <View style={styles.menuList}>
         <MenuItem
           label={user?.is_premium ? '프리미엄 이용중 ✨' : 'MOOZY 프리미엄'}
-          onPress={() => Alert.alert('MOOZY 프리미엄', '구독은 준비 중이에요.')}
+          onPress={() => navigate({ name: 'subscribe' })}
         />
+        <MenuItem label="기록 검색" onPress={() => navigate({ name: 'search' })} />
         <MenuItem
           label="닉네임 변경"
           onPress={() => {
@@ -110,6 +113,8 @@ export default function MyPageScreen() {
             setEditing((v) => !v);
           }}
         />
+        <MenuItem label="설정 (알림·테마·백업)" onPress={() => navigate({ name: 'settings' })} />
+        <MenuItem label="계정 관리 (비밀번호·탈퇴)" onPress={() => navigate({ name: 'account' })} />
         <MenuItem
           label="개인정보 처리방침"
           onPress={() => Alert.alert('개인정보 처리방침', '준비 중입니다.')}

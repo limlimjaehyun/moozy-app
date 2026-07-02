@@ -25,6 +25,9 @@ import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels } from '../theme';
 
+// 메모 최대 길이(캘린더 팝업/목록에서 깨지지 않게 상한을 둔다).
+const MAX_NOTE = 200;
+
 export default function WriteNoteScreen({
   emotion,
   date,
@@ -125,7 +128,13 @@ export default function WriteNoteScreen({
           value={note}
           onChangeText={setNote}
           autoFocus
+          multiline
+          maxLength={MAX_NOTE}
         />
+        {/* 글자수 카운터 */}
+        <Text style={[styles.counter, note.length >= MAX_NOTE && styles.counterMax]}>
+          {note.length}/{MAX_NOTE}
+        </Text>
 
         {/* 편집 모드면 삭제 링크 */}
         {isEdit && (
@@ -215,6 +224,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.navyMid,
   },
+  counter: {
+    alignSelf: 'flex-end',
+    marginTop: 6,
+    fontSize: 12,
+    color: '#B0A5A0',
+  },
+  counterMax: { color: colors.coral, fontWeight: '700' },
   deleteButton: { marginTop: 24, alignItems: 'center' },
   deleteText: { color: '#C0392B', fontSize: 14, fontWeight: '600' },
   // 웹 .emotion-next-btn: 하단 고정, 코랄, 80%, radius 22, 20px

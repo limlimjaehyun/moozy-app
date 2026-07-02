@@ -12,7 +12,11 @@ export type Route =
   | { name: 'insight' }
   | { name: 'mypage' }
   | { name: 'selectEmotion'; date?: string }
-  | { name: 'writeNote'; emotion: string; date?: string; initialNote?: string };
+  | { name: 'writeNote'; emotion: string; date?: string; initialNote?: string }
+  | { name: 'account' } // 계정 관리(비번 변경/탈퇴)
+  | { name: 'search' } // 무드 검색
+  | { name: 'subscribe' } // 프리미엄 구독
+  | { name: 'settings' }; // 설정(알림/테마/내보내기)
 
 type NavState = {
   route: Route;

@@ -14,7 +14,7 @@ const ONBOARDED_KEY = 'moozy_onboarded';
 
 const isWeb = Platform.OS === 'web';
 
-async function setItem(key: string, value: string): Promise<void> {
+async function setItemImpl(key: string, value: string): Promise<void> {
   if (isWeb) {
     window.localStorage.setItem(key, value);
     return;
@@ -22,7 +22,7 @@ async function setItem(key: string, value: string): Promise<void> {
   await SecureStore.setItemAsync(key, value);
 }
 
-async function getItem(key: string): Promise<string | null> {
+async function getItemImpl(key: string): Promise<string | null> {
   if (isWeb) {
     return window.localStorage.getItem(key);
   }
@@ -38,20 +38,20 @@ async function deleteItem(key: string): Promise<void> {
 }
 
 export async function saveTokens(access: string, refresh: string): Promise<void> {
-  await setItem(ACCESS_KEY, access);
-  await setItem(REFRESH_KEY, refresh);
+  await setItemImpl(ACCESS_KEY, access);
+  await setItemImpl(REFRESH_KEY, refresh);
 }
 
 export async function getAccess(): Promise<string | null> {
-  return getItem(ACCESS_KEY);
+  return getItemImpl(ACCESS_KEY);
 }
 
 export async function getRefresh(): Promise<string | null> {
-  return getItem(REFRESH_KEY);
+  return getItemImpl(REFRESH_KEY);
 }
 
 export async function saveAccess(access: string): Promise<void> {
-  await setItem(ACCESS_KEY, access);
+  await setItemImpl(ACCESS_KEY, access);
 }
 
 export async function clearTokens(): Promise<void> {
@@ -61,13 +61,27 @@ export async function clearTokens(): Promise<void> {
 
 // 온보딩(앱 첫 진입 안내)을 본 적 있는지 — 한 번만 보여주기 위함.
 export async function isOnboarded(): Promise<boolean> {
-  return (await getItem(ONBOARDED_KEY)) === '1';
+  return (await getItemImpl(ONBOARDED_KEY)) === '1';
 }
 
 export async function setOnboarded(): Promise<void> {
-  await setItem(ONBOARDED_KEY, '1');
+  await setItemImpl(ONBOARDED_KEY, '1');
 }
 
 export async function resetOnboarded(): Promise<void> {
   await deleteItem(ONBOARDED_KEY);
+}
+
+// ---- 범용 로컬 설정 저장 (알림 설정, 테마 등) ----
+// SecureStore 키는 영숫자·'.'·'-'·'_' 만 허용하므로 호출부에서 그 규칙을 지킨다.
+export async function getItem(key: string): Promise<string | null> {
+  return getItemImpl(key);
+}
+
+export async function setItem(key: string, value: string): Promise<void> {
+  await setItemImpl(key, value);
+}
+
+export async function removeItem(key: string): Promise<void> {
+  await deleteItem(key);
 }

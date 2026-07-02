@@ -18,7 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { emotionImages, ui } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
-import { bgGradient, colors } from '../theme';
+import { bgGradient, colors, emotionColor, emotionLabels } from '../theme';
 
 const trendText: Record<string, string> = {
   up: '지난주보다 긍정적인 무드가 늘었어요 📈',
@@ -63,6 +63,43 @@ function PeriodCard({
           />
         </View>
       )}
+    </View>
+  );
+}
+
+// 감정별 대표색(theme.emotionColor 재사용) + 한글 라벨로 월별 분포 막대 차트.
+function MonthChart({ counts }: { counts: Record<string, number> }) {
+  const entries = Object.entries(counts).filter(([, v]) => v > 0);
+  if (entries.length === 0) return null;
+  const max = Math.max(...entries.map(([, v]) => v));
+
+  return (
+    <View style={[styles.card, styles.chartCard]}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.badge}>이번 달</Text>
+        <Text style={styles.cardSubtext}>감정별 기록 분포</Text>
+      </View>
+      <View style={styles.chartBody}>
+        {entries
+          .sort((a, b) => b[1] - a[1])
+          .map(([emotion, count]) => (
+            <View key={emotion} style={styles.chartRow}>
+              <Text style={styles.chartLabel}>{emotionLabels[emotion] ?? emotion}</Text>
+              <View style={styles.chartBarTrack}>
+                <View
+                  style={[
+                    styles.chartBarFill,
+                    {
+                      width: `${Math.max(8, (count / max) * 100)}%`,
+                      backgroundColor: emotionColor[emotion] ?? colors.coral,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.chartCount}>{count}</Text>
+            </View>
+          ))}
+      </View>
     </View>
   );
 }
@@ -140,6 +177,9 @@ export default function InsightScreen() {
             </View>
           </View>
         )}
+
+        {/* 월별 감정 분포 막대 차트 */}
+        <MonthChart counts={insight!.month.counts} />
 
         {/* 요약 카드 (흰 박스) */}
         <View style={styles.summaryCard}>
@@ -237,6 +277,21 @@ const styles = StyleSheet.create({
     marginTop: -41,
     marginLeft: -41,
   },
+  // 월별 분포 차트
+  chartCard: {},
+  chartBody: { marginTop: 14, gap: 10 },
+  chartRow: { flexDirection: 'row', alignItems: 'center' },
+  chartLabel: { color: colors.textLight, fontSize: 13, width: 44 },
+  chartBarTrack: {
+    flex: 1,
+    height: 14,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 7,
+    overflow: 'hidden',
+    marginHorizontal: 8,
+  },
+  chartBarFill: { height: '100%', borderRadius: 7 },
+  chartCount: { color: colors.textLight, fontSize: 13, width: 20, textAlign: 'right' },
   patternList: { marginTop: 12, gap: 8 },
   // 웹 .stat-line: 좌측정렬
   patternLine: {

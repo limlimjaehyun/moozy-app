@@ -7,18 +7,23 @@ import { isOnboarded, setOnboarded } from './src/api/tokenStore';
 import { AuthProvider, useAuth } from './src/auth/AuthContext';
 import BottomTab from './src/nav/BottomTab';
 import { NavProvider, useNav } from './src/nav/Navigator';
+import AccountScreen from './src/screens/AccountScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import InsightScreen from './src/screens/InsightScreen';
 import MyPageScreen from './src/screens/MyPageScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
+import SearchScreen from './src/screens/SearchScreen';
 import SelectEmotionScreen from './src/screens/SelectEmotionScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import SubscribeScreen from './src/screens/SubscribeScreen';
 import WriteNoteScreen from './src/screens/WriteNoteScreen';
 import { colors } from './src/theme';
+import { ThemeProvider } from './src/theme/ThemeContext';
 
 function Screens() {
-  const { route } = useNav();
+  const { route, navigate } = useNav();
 
   // 하단 탭은 메인 화면(홈/캘린더/인사이트/마이)에서만 보인다.
   const showTab =
@@ -26,6 +31,9 @@ function Screens() {
     route.name === 'calendar' ||
     route.name === 'insight' ||
     route.name === 'mypage';
+
+  // 마이페이지에서 진입하는 화면들의 '뒤로'는 마이페이지로 돌아간다.
+  const backToMypage = () => navigate({ name: 'mypage' });
 
   let screen;
   switch (route.name) {
@@ -49,6 +57,18 @@ function Screens() {
           initialNote={route.initialNote}
         />
       );
+      break;
+    case 'account':
+      screen = <AccountScreen onBack={backToMypage} />;
+      break;
+    case 'search':
+      screen = <SearchScreen onBack={backToMypage} />;
+      break;
+    case 'subscribe':
+      screen = <SubscribeScreen onBack={backToMypage} />;
+      break;
+    case 'settings':
+      screen = <SettingsScreen onBack={backToMypage} />;
       break;
     case 'home':
     default:
@@ -106,10 +126,12 @@ function Root() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar style="light" />
-        <Root />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <StatusBar style="light" />
+          <Root />
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
