@@ -19,6 +19,7 @@ import { emotionImages, ui } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { bgGradient, colors, emotionColor, emotionLabels } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 const trendText: Record<string, string> = {
   up: '지난주보다 긍정적인 무드가 늘었어요 📈',
@@ -104,11 +105,52 @@ function MonthChart({ counts }: { counts: Record<string, number> }) {
   );
 }
 
+// 요일별 긍정 비율 패턴 — "무슨 요일이 좋은 편인지" 를 세로 막대로.
+const WD_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
+function WeekdayChart({ data }: { data: api.WeekdayStat[] }) {
+  const hasAny = data.some((d) => d.count > 0);
+  if (!hasAny) return null;
+
+  return (
+    <View style={[styles.card, styles.chartCard]}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.badge}>요일</Text>
+        <Text style={styles.cardSubtext}>요일별 긍정 기분 비율</Text>
+      </View>
+      <View style={styles.wdRow}>
+        {data.map((d) => {
+          const r = d.ratio; // null=기록없음
+          const h = r == null ? 4 : Math.max(4, (r / 100) * 70);
+          return (
+            <View key={d.weekday} style={styles.wdCol}>
+              <View style={styles.wdBarArea}>
+                <View
+                  style={[
+                    styles.wdBar,
+                    {
+                      height: h,
+                      backgroundColor:
+                        r == null ? 'rgba(255,255,255,0.2)' : colors.coral,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.wdPct}>{r == null ? '-' : `${r}%`}</Text>
+              <Text style={styles.wdLabel}>{WD_LABELS[d.weekday]}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function InsightScreen() {
   const [insight, setInsight] = useState<api.Insight | null>(null);
   const [loading, setLoading] = useState(true);
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const grad = useThemedColors().gradient;
   const displayName = user?.nickname || user?.username || '○○○';
 
   useEffect(() => {
@@ -122,8 +164,8 @@ export default function InsightScreen() {
     return (
       <View style={styles.root}>
         <LinearGradient
-          colors={bgGradient.colors}
-          locations={bgGradient.locations}
+          colors={grad.colors}
+          locations={grad.locations}
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.center}>
@@ -140,8 +182,8 @@ export default function InsightScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient
-        colors={bgGradient.colors}
-        locations={bgGradient.locations}
+        colors={grad.colors}
+        locations={grad.locations}
         style={StyleSheet.absoluteFill}
       />
       <ScrollView
@@ -180,6 +222,11 @@ export default function InsightScreen() {
 
         {/* 월별 감정 분포 막대 차트 */}
         <MonthChart counts={insight!.month.counts} />
+
+        {/* 요일별 긍정 패턴 차트 */}
+        {insight!.stats.weekday_pattern && (
+          <WeekdayChart data={insight!.stats.weekday_pattern} />
+        )}
 
         {/* 요약 카드 (흰 박스) */}
         <View style={styles.summaryCard}>
@@ -292,6 +339,13 @@ const styles = StyleSheet.create({
   },
   chartBarFill: { height: '100%', borderRadius: 7 },
   chartCount: { color: colors.textLight, fontSize: 13, width: 20, textAlign: 'right' },
+  // 요일별 세로 막대
+  wdRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
+  wdCol: { flex: 1, alignItems: 'center' },
+  wdBarArea: { height: 70, justifyContent: 'flex-end' },
+  wdBar: { width: 14, borderRadius: 7 },
+  wdPct: { color: colors.textLight, fontSize: 10, marginTop: 4 },
+  wdLabel: { color: colors.textLight, fontSize: 12, fontWeight: '600', marginTop: 2 },
   patternList: { marginTop: 12, gap: 8 },
   // 웹 .stat-line: 좌측정렬
   patternLine: {

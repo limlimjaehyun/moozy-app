@@ -131,9 +131,13 @@ export default function ForgotPasswordScreen({ onBack }: { onBack: () => void })
         ) : (
           <>
             <Text style={styles.subtitle}>
-              받은 재설정 코드와 새 비밀번호를 입력해주세요.
+              메일로 받은 재설정 코드와 새 비밀번호를 입력해주세요.
             </Text>
             {msg && <Text style={styles.info}>{msg}</Text>}
+            <Text style={styles.help}>
+              메일이 오지 않나요? 스팸함을 확인하거나, 카카오 로그인으로 가입한
+              계정은 비밀번호가 없어 재설정이 필요 없어요(카카오 버튼으로 로그인).
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="재설정 코드 (uid=..&token=..)"
@@ -194,6 +198,7 @@ const styles = StyleSheet.create({
   },
   error: { color: '#FF8A8A', marginBottom: 12, fontSize: 13 },
   info: { color: '#8FE3A6', marginBottom: 12, fontSize: 13, lineHeight: 18 },
+  help: { color: colors.textGray, marginBottom: 16, fontSize: 12, lineHeight: 18 },
   button: {
     backgroundColor: colors.coral,
     borderRadius: 16,

@@ -46,12 +46,14 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
   }, []);
 
   const isPremium = sub?.is_premium ?? user?.is_premium ?? false;
+  const [notifyRequested, setNotifyRequested] = useState(false);
 
-  const onSubscribe = () => {
-    // 실 PG 연동 자리: register_billing_key → 결제 승인 흐름.
+  // 결제(PG) 미연동 상태 — 낚시 방지를 위해 '구매'가 아니라 '출시 알림 신청'.
+  const onNotifyMe = () => {
+    setNotifyRequested(true);
     Alert.alert(
-      'MOOZY 프리미엄',
-      '결제 기능은 곧 열려요! 준비가 되면 알려드릴게요. 🙌',
+      '알림 신청 완료',
+      '프리미엄 결제가 열리면 가장 먼저 알려드릴게요. 지금은 무료 기능을 마음껏 이용해주세요! 🙌',
     );
   };
 
@@ -94,18 +96,27 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
           ))}
         </View>
 
-        {/* 가격/구독 버튼 (프리미엄이 아닐 때만) */}
+        {/* 가격 안내 + 출시 알림 신청 (프리미엄이 아닐 때만) */}
         {!isPremium && (
           <>
             <View style={styles.priceCard}>
-              <Text style={styles.priceLabel}>월 구독</Text>
+              <Text style={styles.comingSoon}>출시 예정</Text>
+              <Text style={styles.priceLabel}>예상 가격 · 월 구독</Text>
               <Text style={styles.price}>₩4,900<Text style={styles.priceUnit}> /월</Text></Text>
-              <Text style={styles.priceHint}>언제든 해지할 수 있어요</Text>
+              <Text style={styles.priceHint}>결제 기능은 아직 준비 중이에요</Text>
             </View>
-            <TouchableOpacity style={styles.subscribeBtn} onPress={onSubscribe}>
-              <Text style={styles.subscribeText}>프리미엄 시작하기</Text>
+            <TouchableOpacity
+              style={[styles.notifyBtn, notifyRequested && styles.notifyBtnDone]}
+              onPress={onNotifyMe}
+              disabled={notifyRequested}
+            >
+              <Text style={styles.notifyText}>
+                {notifyRequested ? '알림 신청됨 ✓' : '출시되면 알려주세요'}
+              </Text>
             </TouchableOpacity>
-            <Text style={styles.notice}>* 결제 기능 오픈 예정</Text>
+            <Text style={styles.notice}>
+              지금은 모든 기능을 무료로 쓸 수 있어요.
+            </Text>
           </>
         )}
       </ScrollView>
@@ -147,17 +158,27 @@ const styles = StyleSheet.create({
     marginTop: 30,
     alignItems: 'center',
   },
+  comingSoon: {
+    color: colors.coral,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 8,
+  },
   priceLabel: { color: colors.textGray, fontSize: 14 },
-  price: { color: '#fff', fontSize: 32, fontWeight: '800', marginTop: 6 },
+  price: { color: '#fff', fontSize: 32, fontWeight: '800', marginTop: 6, opacity: 0.85 },
   priceUnit: { fontSize: 16, fontWeight: '600', color: colors.textGray },
   priceHint: { color: colors.textGray, fontSize: 12, marginTop: 6 },
-  subscribeBtn: {
-    backgroundColor: colors.coral,
+  // 낚시 방지: 코랄 채움(구매)이 아니라 테두리 버튼(알림 신청).
+  notifyBtn: {
+    borderWidth: 1.5,
+    borderColor: colors.coral,
     borderRadius: 18,
-    paddingVertical: 17,
+    paddingVertical: 16,
     alignItems: 'center',
     marginTop: 18,
   },
-  subscribeText: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  notifyBtnDone: { borderColor: colors.textGray, opacity: 0.7 },
+  notifyText: { color: colors.coral, fontSize: 17, fontWeight: '700' },
   notice: { color: colors.textGray, fontSize: 12, textAlign: 'center', marginTop: 12 },
 });

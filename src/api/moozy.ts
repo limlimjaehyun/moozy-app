@@ -31,7 +31,15 @@ export type Insight = {
     month_negative_count: number | null;
     streak: number;
     trend: 'up' | 'down' | 'flat' | null;
+    weekday_pattern?: WeekdayStat[];
   };
+};
+
+export type WeekdayStat = {
+  weekday: number; // 0(월)~6(일)
+  count: number;
+  positive: number;
+  ratio: number | null; // 긍정 비율(%), 기록 없으면 null
 };
 
 type MoodPeriod = {

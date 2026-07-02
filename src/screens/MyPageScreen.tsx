@@ -1,9 +1,9 @@
 /**
- * 마이페이지 — 웹(mypage.html + mypage.css)을 그대로 재현.
- * 크림 배경, 타이틀 → '○○○ 님' + 우상단 코랄 로그아웃 → 라인 구분 메뉴 리스트
- * (프리미엄/닉네임 변경/개인정보 처리방침/서비스 이용약관). 닉네임 변경은 인라인.
+ * 마이페이지 — 웹(mypage.html + mypage.css) 재현 + 다크모드 대응.
+ * 타이틀 → '○○○ 님' + 우상단 코랄 로그아웃 → 라인 구분 메뉴 리스트.
+ * 색은 테마 팔레트(useThemedColors)로 라이트/다크 전환된다.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,12 +19,15 @@ import { ApiError } from '../api/client';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { colors } from '../theme';
+import { colors, ThemePalette } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 export default function MyPageScreen() {
   const { user, signOut, refreshUser } = useAuth();
   const { navigate } = useNav();
   const insets = useSafeAreaInsets();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
 
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(user?.nickname ?? '');
@@ -61,9 +64,15 @@ export default function MyPageScreen() {
     ]);
   };
 
+  const MenuItem = ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
+      <Text style={styles.menuText}>{label}</Text>
+      <Text style={styles.menuArrow}>›</Text>
+    </TouchableOpacity>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top + 15 }]}>
-      {/* 웹 .mypage-title */}
       <Text style={styles.title}>마이페이지</Text>
 
       {/* 이름 + 우상단 로그아웃 */}
@@ -74,7 +83,7 @@ export default function MyPageScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 닉네임 인라인 편집 (편집 모드일 때만 노출) */}
+      {/* 닉네임 인라인 편집 */}
       {editing && (
         <View style={styles.editRow}>
           <TextInput
@@ -84,11 +93,11 @@ export default function MyPageScreen() {
             autoFocus
             maxLength={30}
             placeholder="새 닉네임"
-            placeholderTextColor="#999"
+            placeholderTextColor={p.textSecondary}
           />
           <TouchableOpacity style={styles.saveBtn} onPress={onSaveNickname} disabled={busy}>
             {busy ? (
-              <ActivityIndicator color={colors.white} size="small" />
+              <ActivityIndicator color="#fff" size="small" />
             ) : (
               <Text style={styles.saveBtnText}>저장</Text>
             )}
@@ -128,69 +137,46 @@ export default function MyPageScreen() {
   );
 }
 
-function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
-      <Text style={styles.menuText}>{label}</Text>
-      <Text style={styles.menuArrow}>›</Text>
-    </TouchableOpacity>
-  );
-}
-
-const styles = StyleSheet.create({
-  // 웹 .phone: #FFF4F1, padding 15 25
-  container: { flex: 1, backgroundColor: colors.cream, paddingHorizontal: 25 },
-  // 웹 .mypage-title
-  title: {
-    color: colors.navyMid,
-    fontSize: 22,
-    fontWeight: '700',
-    marginBottom: 28,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  // 웹 .user-name
-  userName: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  // 웹 .logout-btn: 코랄 작은 pill
-  logoutBtn: {
-    backgroundColor: colors.coral,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  logoutText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
-  input: {
-    flex: 1,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.coral,
-    fontSize: 16,
-    paddingVertical: 4,
-    color: colors.navyMid,
-  },
-  saveBtn: {
-    backgroundColor: colors.coral,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  cancelBtn: { paddingHorizontal: 8, paddingVertical: 8 },
-  cancelText: { color: '#999', fontSize: 13 },
-  // 웹 .menu-list
-  menuList: { marginTop: 30 },
-  // 웹 .menu-item: 하단 라인, padding 18 0
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#FFD2C7',
-  },
-  menuText: { color: colors.navyMid, fontSize: 16, fontWeight: '500' },
-  menuArrow: { color: colors.navyMid, fontSize: 20, fontWeight: '400' },
-});
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: p.surface, paddingHorizontal: 25 },
+    title: { color: p.textPrimary, fontSize: 22, fontWeight: '700', marginBottom: 28 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    userName: { color: p.textPrimary, fontSize: 16, fontWeight: '600' },
+    logoutBtn: {
+      backgroundColor: colors.coral,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+    },
+    logoutText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
+    input: {
+      flex: 1,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.coral,
+      fontSize: 16,
+      paddingVertical: 4,
+      color: p.textPrimary,
+    },
+    saveBtn: {
+      backgroundColor: colors.coral,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+    cancelBtn: { paddingHorizontal: 8, paddingVertical: 8 },
+    cancelText: { color: p.textSecondary, fontSize: 13 },
+    menuList: { marginTop: 30 },
+    menuItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 18,
+      borderBottomWidth: 1,
+      borderBottomColor: p.cardBorder,
+    },
+    menuText: { color: p.textPrimary, fontSize: 16, fontWeight: '500' },
+    menuArrow: { color: p.textPrimary, fontSize: 20, fontWeight: '400' },
+  });

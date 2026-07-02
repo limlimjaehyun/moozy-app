@@ -1,14 +1,15 @@
 /**
  * 설정 화면 — 리마인더 알림(#3), 데이터 내보내기(#4), 화면 테마(#9).
- * 마이페이지에서 진입한다.
+ * 다크모드 대응(useThemedColors) + 리마인더 시각 자유 선택(시:분 피커) +
+ * 실제 파일(.json/.csv) 백업.
  */
-import { useEffect, useState } from 'react';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -17,31 +18,26 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import * as api from '../api/moozy';
+import { exportCsvFile, exportJsonFile } from '../lib/exportData';
 import {
   cancelReminder,
   getReminderSetting,
   scheduleDailyReminder,
 } from '../lib/notifications';
-import { useTheme } from '../theme/ThemeContext';
-import { colors } from '../theme';
-
-// 리마인더 시각 프리셋(시간 선택 UI 대체 — 간단/안정).
-const TIME_PRESETS = [
-  { label: '아침 9시', hour: 9, minute: 0 },
-  { label: '점심 12시', hour: 12, minute: 0 },
-  { label: '저녁 9시', hour: 21, minute: 0 },
-  { label: '밤 11시', hour: 23, minute: 0 },
-];
+import { colors, ThemePalette } from '../theme';
+import { ThemeMode, useTheme, useThemedColors } from '../theme/ThemeContext';
 
 export default function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { mode, setMode } = useTheme();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
 
   const [reminderOn, setReminderOn] = useState(false);
   const [reminderTime, setReminderTime] = useState({ hour: 21, minute: 0 });
+  const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
 
   useEffect(() => {
     getReminderSetting().then((s) => {
@@ -70,32 +66,38 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const pickTime = async (hour: number, minute: number) => {
+  const onPickTime = async (_e: unknown, date?: Date) => {
+    // 안드로이드는 선택 즉시 닫힌다. iOS 는 인라인 스피너 유지.
+    if (Platform.OS === 'android') setShowPicker(false);
+    if (!date) return;
+    const hour = date.getHours();
+    const minute = date.getMinutes();
     setReminderTime({ hour, minute });
     if (reminderOn) {
       await scheduleDailyReminder(hour, minute);
     }
   };
 
-  const onExport = async () => {
-    setExporting(true);
-    try {
-      const data = await api.exportMoodsJson();
-      const text = JSON.stringify(data, null, 2);
-      // 공유 시트로 내보내기(파일 저장/메일/메모 앱 등으로 전달).
-      await Share.share({
-        title: 'MOOZY 무드 백업',
-        message: text,
-      });
-    } catch {
-      Alert.alert('내보내기 실패', '잠시 후 다시 시도해주세요.');
-    } finally {
-      setExporting(false);
-    }
+  const onExport = (type: 'json' | 'csv') => {
+    setExporting(type);
+    (type === 'json' ? exportJsonFile() : exportCsvFile())
+      .then((count) => {
+        if (type === 'json' && typeof count === 'number') {
+          // 성공 로그(공유 시트가 이미 떴으므로 별도 알림은 생략).
+        }
+      })
+      .catch((e) => Alert.alert('내보내기 실패', String(e?.message ?? e)))
+      .finally(() => setExporting(null));
   };
 
   const fmtTime = (h: number, m: number) =>
     `${h < 12 ? '오전' : '오후'} ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
+
+  const pickerValue = useMemo(() => {
+    const d = new Date();
+    d.setHours(reminderTime.hour, reminderTime.minute, 0, 0);
+    return d;
+  }, [reminderTime]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 15 }]}>
@@ -104,8 +106,10 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
       </TouchableOpacity>
       <Text style={styles.title}>설정</Text>
 
-      <ScrollView showsVerticalScrollIndicator={false}
-                  contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
+      >
         {/* 리마인더 */}
         <Text style={styles.section}>매일 기록 알림</Text>
         <View style={styles.card}>
@@ -113,7 +117,9 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
             <View>
               <Text style={styles.rowTitle}>리마인더</Text>
               <Text style={styles.rowSub}>
-                {reminderOn ? `${fmtTime(reminderTime.hour, reminderTime.minute)}에 알림` : '꺼짐'}
+                {reminderOn
+                  ? `${fmtTime(reminderTime.hour, reminderTime.minute)}에 알림`
+                  : '꺼짐'}
               </Text>
             </View>
             {busy ? (
@@ -122,38 +128,46 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
               <Switch
                 value={reminderOn}
                 onValueChange={toggleReminder}
-                trackColor={{ true: colors.coral }}
+                trackColor={{ true: colors.coral, false: p.cardBorder }}
                 thumbColor="#fff"
               />
             )}
           </View>
+
           {reminderOn && (
-            <View style={styles.presets}>
-              {TIME_PRESETS.map((p) => {
-                const active = p.hour === reminderTime.hour && p.minute === reminderTime.minute;
-                return (
-                  <TouchableOpacity
-                    key={p.label}
-                    style={[styles.preset, active && styles.presetActive]}
-                    onPress={() => pickTime(p.hour, p.minute)}
-                  >
-                    <Text style={[styles.presetText, active && styles.presetTextActive]}>
-                      {p.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <>
+              <TouchableOpacity style={styles.timeRow} onPress={() => setShowPicker(true)}>
+                <Text style={styles.rowTitle}>알림 시각</Text>
+                <Text style={styles.timeValue}>
+                  {fmtTime(reminderTime.hour, reminderTime.minute)} ›
+                </Text>
+              </TouchableOpacity>
+              {showPicker && (
+                <DateTimePicker
+                  value={pickerValue}
+                  mode="time"
+                  is24Hour={false}
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  onChange={onPickTime}
+                  themeVariant={p.isDark ? 'dark' : 'light'}
+                />
+              )}
+              {Platform.OS === 'ios' && showPicker && (
+                <TouchableOpacity style={styles.pickerDone} onPress={() => setShowPicker(false)}>
+                  <Text style={styles.pickerDoneText}>완료</Text>
+                </TouchableOpacity>
+              )}
+            </>
           )}
         </View>
 
         {/* 테마 */}
         <Text style={styles.section}>화면 테마</Text>
         <View style={styles.card}>
-          {(['system', 'light', 'dark'] as const).map((m) => (
+          {(['system', 'light', 'dark'] as ThemeMode[]).map((m, i) => (
             <TouchableOpacity
               key={m}
-              style={styles.themeRow}
+              style={[styles.themeRow, i === 2 && styles.themeRowLast]}
               onPress={() => setMode(m)}
             >
               <Text style={styles.rowTitle}>
@@ -165,14 +179,30 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
         </View>
 
         {/* 데이터 내보내기 */}
-        <Text style={styles.section}>데이터</Text>
+        <Text style={styles.section}>데이터 백업</Text>
         <View style={styles.card}>
-          <TouchableOpacity style={styles.rowBetween} onPress={onExport} disabled={exporting}>
+          <TouchableOpacity
+            style={styles.rowBetween}
+            onPress={() => onExport('json')}
+            disabled={exporting !== null}
+          >
             <View>
-              <Text style={styles.rowTitle}>내 기록 내보내기</Text>
-              <Text style={styles.rowSub}>JSON 백업 파일로 공유/저장</Text>
+              <Text style={styles.rowTitle}>JSON 으로 내보내기</Text>
+              <Text style={styles.rowSub}>전체 데이터 백업(앱 복원용)</Text>
             </View>
-            {exporting ? <ActivityIndicator color={colors.coral} /> : <Text style={styles.arrow}>›</Text>}
+            {exporting === 'json' ? <ActivityIndicator color={colors.coral} /> : <Text style={styles.arrow}>›</Text>}
+          </TouchableOpacity>
+          <View style={styles.hr} />
+          <TouchableOpacity
+            style={styles.rowBetween}
+            onPress={() => onExport('csv')}
+            disabled={exporting !== null}
+          >
+            <View>
+              <Text style={styles.rowTitle}>CSV 로 내보내기</Text>
+              <Text style={styles.rowSub}>엑셀/구글시트에서 열기</Text>
+            </View>
+            {exporting === 'csv' ? <ActivityIndicator color={colors.coral} /> : <Text style={styles.arrow}>›</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -180,31 +210,33 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.cream, paddingHorizontal: 25 },
-  back: { paddingVertical: 8, alignSelf: 'flex-start' },
-  backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  title: { color: colors.navyMid, fontSize: 22, fontWeight: '700', marginTop: 8, marginBottom: 12 },
-  section: { color: colors.navyMid, fontSize: 14, fontWeight: '700', marginTop: 20, marginBottom: 10, opacity: 0.7 },
-  card: { backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 6 },
-  rowBetween: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 14,
-  },
-  rowTitle: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  rowSub: { color: '#999', fontSize: 13, marginTop: 3 },
-  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 14, paddingTop: 4 },
-  preset: {
-    borderWidth: 1.5, borderColor: colors.coral, borderRadius: 18,
-    paddingHorizontal: 12, paddingVertical: 6,
-  },
-  presetActive: { backgroundColor: colors.coral },
-  presetText: { color: colors.coral, fontSize: 13, fontWeight: '600' },
-  presetTextActive: { color: '#fff' },
-  themeRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F3E9E5',
-  },
-  radio: { color: colors.coral, fontSize: 18 },
-  arrow: { color: colors.navyMid, fontSize: 20 },
-});
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: p.surface, paddingHorizontal: 25 },
+    back: { paddingVertical: 8, alignSelf: 'flex-start' },
+    backText: { color: p.textPrimary, fontSize: 16, fontWeight: '600' },
+    title: { color: p.textPrimary, fontSize: 22, fontWeight: '700', marginTop: 8, marginBottom: 12 },
+    section: { color: p.textPrimary, fontSize: 14, fontWeight: '700', marginTop: 20, marginBottom: 10, opacity: 0.7 },
+    card: { backgroundColor: p.card, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 6 },
+    rowBetween: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingVertical: 14,
+    },
+    rowTitle: { color: p.textPrimary, fontSize: 16, fontWeight: '600' },
+    rowSub: { color: p.textSecondary, fontSize: 13, marginTop: 3 },
+    timeRow: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingVertical: 14, borderTopWidth: 1, borderTopColor: p.cardBorder,
+    },
+    timeValue: { color: colors.coral, fontSize: 15, fontWeight: '700' },
+    pickerDone: { alignItems: 'flex-end', paddingVertical: 8 },
+    pickerDoneText: { color: colors.coral, fontSize: 15, fontWeight: '700' },
+    themeRow: {
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: p.cardBorder,
+    },
+    themeRowLast: { borderBottomWidth: 0 },
+    radio: { color: colors.coral, fontSize: 18 },
+    arrow: { color: p.textPrimary, fontSize: 20 },
+    hr: { height: 1, backgroundColor: p.cardBorder },
+  });

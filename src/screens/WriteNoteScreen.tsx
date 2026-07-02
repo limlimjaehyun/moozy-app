@@ -3,7 +3,7 @@
  * 크림 배경, 코랄 원형 뒤로가기, 타이틀(위) → 원형 감정이미지 → 라벨 →
  * 밑줄 입력 → 하단 고정 '다음(저장)' 버튼. (저장/삭제는 API 로 처리)
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,7 +23,8 @@ import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels } from '../theme';
+import { colors, emotionLabels, ThemePalette } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 // 메모 최대 길이(캘린더 팝업/목록에서 깨지지 않게 상한을 둔다).
 const MAX_NOTE = 200;
@@ -40,6 +41,8 @@ export default function WriteNoteScreen({
   const { navigate, goHome } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
   const [note, setNote] = useState(initialNote ?? '');
   const [busy, setBusy] = useState(false);
   const isEdit = initialNote !== undefined; // 기존 기록 편집 모드
@@ -124,7 +127,7 @@ export default function WriteNoteScreen({
         <TextInput
           style={styles.input}
           placeholder="입력해주세요"
-          placeholderTextColor="#999"
+          placeholderTextColor={p.textSecondary}
           value={note}
           onChangeText={setNote}
           autoFocus
@@ -161,9 +164,10 @@ export default function WriteNoteScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  // 웹 .phone: #FFE8E3, 좌우 25
-  container: { flex: 1, backgroundColor: colors.creamBg },
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+  // 웹 .phone: #FFE8E3(라이트) / 다크 표면
+  container: { flex: 1, backgroundColor: p.isDark ? p.surfaceAlt : colors.creamBg },
   inner: { paddingHorizontal: 25 },
   // 웹 .emotion-back: 40 원형 코랄 + 그림자
   back: {
@@ -182,7 +186,7 @@ const styles = StyleSheet.create({
   backIcon: { color: '#fff', fontSize: 26, fontWeight: '700', marginTop: -2 },
   // 웹 .emotion-title: 18px 700 #1A2B4B, line 1.4
   title: {
-    color: colors.navyMid,
+    color: p.textPrimary,
     fontSize: 18,
     fontWeight: '700',
     lineHeight: 25,
@@ -219,16 +223,16 @@ const styles = StyleSheet.create({
   input: {
     marginTop: 30,
     borderBottomWidth: 2,
-    borderBottomColor: '#C5C5C5',
+    borderBottomColor: p.cardBorder,
     paddingVertical: 10,
     fontSize: 16,
-    color: colors.navyMid,
+    color: p.textPrimary,
   },
   counter: {
     alignSelf: 'flex-end',
     marginTop: 6,
     fontSize: 12,
-    color: '#B0A5A0',
+    color: p.textSecondary,
   },
   counterMax: { color: colors.coral, fontWeight: '700' },
   deleteButton: { marginTop: 24, alignItems: 'center' },

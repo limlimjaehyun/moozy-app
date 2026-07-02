@@ -21,6 +21,61 @@ export const bgGradient = {
   locations: [0.13, 0.32, 0.51, 0.83, 0.95] as const,
 };
 
+// 다크 모드용 그라데이션(코랄을 죽이고 전체를 더 어둡게).
+export const bgGradientDark = {
+  colors: ['#0A0F18', '#0A0F18', '#2A2226', '#3A2D2A', '#3A2D2A'] as const,
+  locations: [0.13, 0.32, 0.51, 0.83, 0.95] as const,
+};
+
+/**
+ * 테마 팔레트 — 화면들이 배경/카드/글자에 쓰는 '시맨틱 색'을 라이트/다크로 정의.
+ * 코랄(브랜드색)은 두 테마 공통으로 유지하고, 크림/흰 표면 계열만 다크로 뒤집는다.
+ * (그라데이션·네이비 화면은 원래 어두워서 다크에서도 톤만 살짝 낮춘다.)
+ */
+export type ThemePalette = {
+  isDark: boolean;
+  coral: string;
+  // 크림 계열 화면(마이페이지/감정선택/작성/설정/계정/검색)의 표면.
+  surface: string; // 화면 배경 (라이트=크림 / 다크=짙은 회남색)
+  surfaceAlt: string; // 살짝 다른 표면 (감정선택/작성 배경)
+  card: string; // 카드/입력 배경 (라이트=흰색 / 다크=어두운 카드)
+  cardBorder: string; // 카드 테두리/구분선
+  textPrimary: string; // 주요 글자 (라이트=네이비 / 다크=밝은 회색)
+  textSecondary: string; // 보조 글자
+  textOnGradient: string; // 그라데이션/네이비 위 글자(양 테마 공통 밝은색)
+  // 그라데이션 화면 배경 (LinearGradient 는 최소 2색 튜플을 요구).
+  gradient: {
+    colors: readonly [string, string, ...string[]];
+    locations: readonly [number, number, ...number[]];
+  };
+};
+
+export const lightPalette: ThemePalette = {
+  isDark: false,
+  coral: colors.coral,
+  surface: '#FFF4F1',
+  surfaceAlt: '#FFE8E3',
+  card: '#FFFFFF',
+  cardBorder: '#FFD2C7',
+  textPrimary: '#1A2B4B',
+  textSecondary: '#8A8078',
+  textOnGradient: '#FBF4F2',
+  gradient: bgGradient,
+};
+
+export const darkPalette: ThemePalette = {
+  isDark: true,
+  coral: colors.coral,
+  surface: '#15181E',
+  surfaceAlt: '#1B1E25',
+  card: '#232730',
+  cardBorder: '#333842',
+  textPrimary: '#ECEAE8',
+  textSecondary: '#9AA0A8',
+  textOnGradient: '#FBF4F2',
+  gradient: bgGradientDark,
+};
+
 export const emotionLabels: Record<string, string> = {
   angry: '짜증',
   excited: '신남',

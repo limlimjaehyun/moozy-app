@@ -15,6 +15,7 @@ import React, {
 import { useColorScheme } from 'react-native';
 
 import { getItem, setItem } from '../api/tokenStore';
+import { darkPalette, lightPalette, ThemePalette } from '../theme';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 const KEY = 'moozy_theme_mode';
@@ -22,6 +23,7 @@ const KEY = 'moozy_theme_mode';
 type ThemeState = {
   mode: ThemeMode; // 사용자 선택(설정값)
   isDark: boolean; // 실제 적용되는 다크 여부
+  palette: ThemePalette; // 현재 테마의 시맨틱 색
   setMode: (m: ThemeMode) => void;
 };
 
@@ -43,10 +45,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   const isDark = mode === 'system' ? system === 'dark' : mode === 'dark';
+  const palette = isDark ? darkPalette : lightPalette;
 
   const value = useMemo<ThemeState>(
-    () => ({ mode, isDark, setMode }),
-    [mode, isDark],
+    () => ({ mode, isDark, palette, setMode }),
+    [mode, isDark, palette],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -56,4 +59,9 @@ export function useTheme(): ThemeState {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme must be used within ThemeProvider');
   return ctx;
+}
+
+/** 현재 테마의 시맨틱 팔레트만 필요할 때 쓰는 간편 훅. */
+export function useThemedColors(): ThemePalette {
+  return useTheme().palette;
 }

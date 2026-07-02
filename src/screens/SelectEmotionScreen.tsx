@@ -3,7 +3,7 @@
  * 크림(#FFE8E3) 배경, 코랄 원형 뒤로가기, 2열 원형 아이콘 그리드,
  * 선택(active) 시 라벨 채움, 하단 고정 '다음' 버튼.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -17,7 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { emotionImages } from '../assets';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels } from '../theme';
+import { colors, emotionLabels, ThemePalette } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일한 순서.
 const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited'];
@@ -26,6 +27,8 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
   const { navigate, goHome } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
   // 웹은 기본 happy 가 active.
   const [selected, setSelected] = useState<string>('happy');
 
@@ -89,9 +92,10 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
 
 const COL_GAP = 12;
 
-const styles = StyleSheet.create({
-  // 웹 .phone background #FFE8E3, padding 좌우 25
-  container: { flex: 1, backgroundColor: colors.creamBg },
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+  // 웹 .phone background #FFE8E3(라이트) / 다크 표면
+  container: { flex: 1, backgroundColor: p.isDark ? p.surfaceAlt : colors.creamBg },
   inner: { flex: 1, paddingHorizontal: 25 },
   // 웹 .emotion-back: 40원형 코랄 + 그림자
   back: {
@@ -110,7 +114,7 @@ const styles = StyleSheet.create({
   backIcon: { color: '#fff', fontSize: 26, fontWeight: '700', marginTop: -2 },
   // 웹 .emotion-title: 18px 700 #1A2B4B, line 1.4, 2줄 높이
   title: {
-    color: colors.navyMid,
+    color: p.textPrimary,
     fontSize: 18,
     fontWeight: '700',
     lineHeight: 25,

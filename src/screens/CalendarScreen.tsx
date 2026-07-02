@@ -21,6 +21,7 @@ import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
 import { bgGradient, colors } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일: 월요일 시작 Mo Tu We Th Fr Sa Su
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -33,6 +34,7 @@ export default function CalendarScreen() {
   const { navigate } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const grad = useThemedColors().gradient;
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -92,8 +94,8 @@ export default function CalendarScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient
-        colors={bgGradient.colors}
-        locations={bgGradient.locations}
+        colors={grad.colors}
+        locations={grad.locations}
         style={StyleSheet.absoluteFill}
       />
       <View style={[styles.phone, { paddingTop: insets.top + 15 }]}>

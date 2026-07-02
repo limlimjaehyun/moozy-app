@@ -20,11 +20,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../api/client';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
-import { colors } from '../theme';
+import { colors, ThemePalette } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
+import { useMemo } from 'react';
 
 export default function AccountScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
 
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
@@ -106,7 +110,7 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
         <TextInput
           style={styles.input}
           placeholder="현재 비밀번호"
-          placeholderTextColor="#999"
+          placeholderTextColor={p.textSecondary}
           secureTextEntry
           value={curPw}
           onChangeText={setCurPw}
@@ -114,7 +118,7 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
         <TextInput
           style={styles.input}
           placeholder="새 비밀번호 (4자 이상)"
-          placeholderTextColor="#999"
+          placeholderTextColor={p.textSecondary}
           secureTextEntry
           value={newPw}
           onChangeText={setNewPw}
@@ -122,7 +126,7 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
         <TextInput
           style={styles.input}
           placeholder="새 비밀번호 확인"
-          placeholderTextColor="#999"
+          placeholderTextColor={p.textSecondary}
           secureTextEntry
           value={newPw2}
           onChangeText={setNewPw2}
@@ -150,41 +154,43 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.cream },
-  inner: { paddingHorizontal: 25, paddingBottom: 40 },
-  back: { paddingVertical: 8, alignSelf: 'flex-start' },
-  backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  title: { color: colors.navyMid, fontSize: 22, fontWeight: '700', marginTop: 8 },
-  userLine: { color: colors.coral, fontSize: 15, fontWeight: '600', marginTop: 6, marginBottom: 20 },
-  sectionTitle: { color: colors.navyMid, fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 12 },
-  input: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#FFD2C7',
-  },
-  button: {
-    backgroundColor: colors.coral,
-    borderRadius: 16,
-    paddingVertical: 15,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  disabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  divider: { height: 1, backgroundColor: '#FFD2C7', marginVertical: 28 },
-  warnText: { color: '#B56', fontSize: 13, lineHeight: 19, marginBottom: 16 },
-  deleteBtn: {
-    borderWidth: 1.5,
-    borderColor: '#D9534F',
-    borderRadius: 16,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  deleteText: { color: '#D9534F', fontSize: 16, fontWeight: '700' },
-});
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: p.surface },
+    inner: { paddingHorizontal: 25, paddingBottom: 40 },
+    back: { paddingVertical: 8, alignSelf: 'flex-start' },
+    backText: { color: p.textPrimary, fontSize: 16, fontWeight: '600' },
+    title: { color: p.textPrimary, fontSize: 22, fontWeight: '700', marginTop: 8 },
+    userLine: { color: colors.coral, fontSize: 15, fontWeight: '600', marginTop: 6, marginBottom: 20 },
+    sectionTitle: { color: p.textPrimary, fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 12 },
+    input: {
+      backgroundColor: p.card,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 15,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: p.cardBorder,
+      color: p.textPrimary,
+    },
+    button: {
+      backgroundColor: colors.coral,
+      borderRadius: 16,
+      paddingVertical: 15,
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    disabled: { opacity: 0.6 },
+    buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+    divider: { height: 1, backgroundColor: p.cardBorder, marginVertical: 28 },
+    warnText: { color: p.isDark ? '#E88' : '#B56', fontSize: 13, lineHeight: 19, marginBottom: 16 },
+    deleteBtn: {
+      borderWidth: 1.5,
+      borderColor: '#D9534F',
+      borderRadius: 16,
+      paddingVertical: 15,
+      alignItems: 'center',
+    },
+    deleteText: { color: '#D9534F', fontSize: 16, fontWeight: '700' },
+  });

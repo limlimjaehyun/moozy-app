@@ -20,6 +20,7 @@ import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
 import { bgGradient, colors, emotionLabels } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 function todayISO(): string {
   const d = new Date();
@@ -42,6 +43,7 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { navigate } = useNav();
   const insets = useSafeAreaInsets();
+  const grad = useThemedColors().gradient;
   const [todayMood, setTodayMood] = useState<api.Mood | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -67,8 +69,8 @@ export default function HomeScreen() {
     return (
       <View style={styles.root}>
         <LinearGradient
-          colors={bgGradient.colors}
-          locations={bgGradient.locations}
+          colors={grad.colors}
+          locations={grad.locations}
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.center}>
@@ -92,8 +94,8 @@ export default function HomeScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient
-        colors={bgGradient.colors}
-        locations={bgGradient.locations}
+        colors={grad.colors}
+        locations={grad.locations}
         style={StyleSheet.absoluteFill}
       />
       {/* 웹 .phone: 좌우 25px, space-between 으로 텍스트-캐릭터-버튼 분배 */}

@@ -2,7 +2,7 @@
  * 무드 검색 화면 — 메모 텍스트(q) + 감정(emotion) 필터로 전체 기록에서 찾는다.
  * 결과를 탭하면 해당 날짜 수정 화면으로 이동.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,13 +18,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels } from '../theme';
+import { colors, emotionLabels, ThemePalette } from '../theme';
+import { useThemedColors } from '../theme/ThemeContext';
 
 const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited'];
 
 export default function SearchScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { navigate } = useNav();
+  const p = useThemedColors();
+  const styles = useMemo(() => makeStyles(p), [p]);
   const [q, setQ] = useState('');
   const [emotion, setEmotion] = useState<string | null>(null);
   const [results, setResults] = useState<api.Mood[] | null>(null);
@@ -67,7 +70,7 @@ export default function SearchScreen({ onBack }: { onBack: () => void }) {
         <TextInput
           style={styles.input}
           placeholder="메모 내용으로 검색"
-          placeholderTextColor="#999"
+          placeholderTextColor={p.textSecondary}
           value={q}
           onChangeText={setQ}
           returnKeyType="search"
@@ -138,51 +141,53 @@ export default function SearchScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.cream, paddingHorizontal: 25 },
-  back: { paddingVertical: 8, alignSelf: 'flex-start' },
-  backText: { color: colors.navyMid, fontSize: 16, fontWeight: '600' },
-  title: { color: colors.navyMid, fontSize: 22, fontWeight: '700', marginTop: 8, marginBottom: 16 },
-  searchRow: { flexDirection: 'row', gap: 8 },
-  input: {
-    flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: '#FFD2C7',
-  },
-  searchBtn: {
-    backgroundColor: colors.coral,
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    justifyContent: 'center',
-  },
-  searchBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, marginBottom: 6 },
-  chip: {
-    borderWidth: 1.5,
-    borderColor: colors.coral,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  chipActive: { backgroundColor: colors.coral },
-  chipText: { color: colors.coral, fontSize: 13, fontWeight: '600' },
-  chipTextActive: { color: '#fff' },
-  hint: { color: '#9A8B87', marginTop: 40, textAlign: 'center', fontSize: 14 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 10,
-  },
-  rowIcon: { width: 44, height: 44, borderRadius: 22 },
-  rowBody: { flex: 1, marginLeft: 12 },
-  rowDate: { color: colors.navyMid, fontSize: 13, fontWeight: '600' },
-  rowNote: { color: '#666', fontSize: 14, marginTop: 3 },
-});
+const makeStyles = (p: ThemePalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: p.surface, paddingHorizontal: 25 },
+    back: { paddingVertical: 8, alignSelf: 'flex-start' },
+    backText: { color: p.textPrimary, fontSize: 16, fontWeight: '600' },
+    title: { color: p.textPrimary, fontSize: 22, fontWeight: '700', marginTop: 8, marginBottom: 16 },
+    searchRow: { flexDirection: 'row', gap: 8 },
+    input: {
+      flex: 1,
+      backgroundColor: p.card,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 15,
+      borderWidth: 1,
+      borderColor: p.cardBorder,
+      color: p.textPrimary,
+    },
+    searchBtn: {
+      backgroundColor: colors.coral,
+      borderRadius: 14,
+      paddingHorizontal: 18,
+      justifyContent: 'center',
+    },
+    searchBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14, marginBottom: 6 },
+    chip: {
+      borderWidth: 1.5,
+      borderColor: colors.coral,
+      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+    },
+    chipActive: { backgroundColor: colors.coral },
+    chipText: { color: colors.coral, fontSize: 13, fontWeight: '600' },
+    chipTextActive: { color: '#fff' },
+    hint: { color: p.textSecondary, marginTop: 40, textAlign: 'center', fontSize: 14 },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: p.card,
+      borderRadius: 14,
+      padding: 12,
+      marginTop: 10,
+    },
+    rowIcon: { width: 44, height: 44, borderRadius: 22 },
+    rowBody: { flex: 1, marginLeft: 12 },
+    rowDate: { color: p.textPrimary, fontSize: 13, fontWeight: '600' },
+    rowNote: { color: p.textSecondary, fontSize: 14, marginTop: 3 },
+  });
