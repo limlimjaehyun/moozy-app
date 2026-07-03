@@ -7,7 +7,9 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -20,7 +22,7 @@ import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { bgGradient, colors } from '../theme';
+import { colors, emotionLabels } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일: 월요일 시작 Mo Tu We Th Fr Sa Su
@@ -41,6 +43,8 @@ export default function CalendarScreen() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [moodMap, setMoodMap] = useState<Record<string, api.Mood>>({});
   const [loading, setLoading] = useState(true);
+  // 날짜 탭 시 뜨는 상세 팝업(웹 diary-popup 재현). null=닫힘.
+  const [selected, setSelected] = useState<string | null>(null);
 
   const todayStr = ymd(now.getFullYear(), now.getMonth() + 1, now.getDate());
   const displayName = user?.nickname || user?.username || '○○○';
@@ -81,14 +85,41 @@ export default function CalendarScreen() {
     } else setMonth(month + 1);
   };
 
+  // 날짜 탭 → 상세 팝업을 연다(웹처럼 먼저 기록을 보여주고, 거기서 수정/작성).
   const onDayPress = (day: number) => {
-    const date = ymd(year, month, day);
-    const mood = moodMap[date];
-    if (mood) {
-      navigate({ name: 'writeNote', emotion: mood.emotion, date, initialNote: mood.note });
-    } else {
-      navigate({ name: 'selectEmotion', date });
-    }
+    setSelected(ymd(year, month, day));
+  };
+
+  const reload = () => {
+    api.listMoods(year, month).then((moods) => {
+      const map: Record<string, api.Mood> = {};
+      moods.forEach((m) => {
+        map[m.date] = m;
+      });
+      setMoodMap(map);
+    });
+  };
+
+  const selectedMood = selected ? moodMap[selected] : undefined;
+
+  const onDeleteSelected = () => {
+    if (!selected) return;
+    Alert.alert('기록 삭제', '이 날의 무드 기록을 삭제할까요?', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteMood(selected);
+            setSelected(null);
+            reload();
+          } catch {
+            Alert.alert('삭제 실패', '잠시 후 다시 시도해주세요.');
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -171,6 +202,80 @@ export default function CalendarScreen() {
           )}
         </View>
       </View>
+
+      {/* 날짜 상세 팝업 (웹 diary-popup 재현) */}
+      <Modal
+        visible={selected !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelected(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setSelected(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.popup}>
+            <Text style={styles.popupDate}>{selected}</Text>
+
+            {selectedMood ? (
+              <>
+                <View style={styles.popupRow}>
+                  <Image
+                    source={emotionImages[selectedMood.emotion]}
+                    style={styles.popupIcon}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.popupNoteBox}>
+                    <Text style={styles.popupEmotion}>
+                      {emotionLabels[selectedMood.emotion] ?? selectedMood.emotion_label}
+                    </Text>
+                    <Text style={styles.popupNote}>{selectedMood.note}</Text>
+                  </View>
+                </View>
+                <View style={styles.popupActions}>
+                  <TouchableOpacity
+                    style={[styles.popupBtn, styles.popupBtnGhost]}
+                    onPress={onDeleteSelected}
+                  >
+                    <Text style={styles.popupBtnGhostText}>삭제</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.popupBtn, styles.popupBtnPrimary]}
+                    onPress={() => {
+                      const d = selected!;
+                      const m = selectedMood;
+                      setSelected(null);
+                      navigate({
+                        name: 'writeNote',
+                        emotion: m.emotion,
+                        date: d,
+                        initialNote: m.note,
+                      });
+                    }}
+                  >
+                    <Text style={styles.popupBtnPrimaryText}>수정</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.popupEmpty}>작성된 기록이 없어요.</Text>
+                <TouchableOpacity
+                  style={[styles.popupBtn, styles.popupBtnPrimary, { marginTop: 4 }]}
+                  onPress={() => {
+                    const d = selected!;
+                    setSelected(null);
+                    navigate({ name: 'selectEmotion', date: d });
+                  }}
+                >
+                  <Text style={styles.popupBtnPrimaryText}>일기 작성하기</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -247,4 +352,58 @@ const styles = StyleSheet.create({
   todayInner: { backgroundColor: '#FFD7C9' },
   cellDay: { color: '#1A2B4B', fontSize: 13 },
   cellIcon: { width: 34, height: 34, borderRadius: 17 },
+
+  // 날짜 상세 팝업 (웹 .diary-popup 재현)
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 30,
+  },
+  popup: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFDAC9',
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  popupDate: { color: '#1A2B4B', fontSize: 16, fontWeight: '700', marginBottom: 12 },
+  popupRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  popupIcon: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
+  popupNoteBox: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    minHeight: 56,
+  },
+  popupEmotion: { color: colors.coral, fontSize: 13, fontWeight: '700', marginBottom: 4 },
+  popupNote: { color: '#1A2B4B', fontSize: 14, lineHeight: 20 },
+  popupEmpty: {
+    color: '#1A2B4B',
+    fontSize: 14,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    textAlign: 'center',
+  },
+  popupActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  popupBtn: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  popupBtnPrimary: { backgroundColor: colors.coral },
+  popupBtnPrimaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  popupBtnGhost: { backgroundColor: 'rgba(255,255,255,0.9)' },
+  popupBtnGhostText: { color: colors.coral, fontSize: 14, fontWeight: '700' },
 });

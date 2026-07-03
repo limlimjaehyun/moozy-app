@@ -137,11 +137,12 @@ const makeStyles = (p: ThemePalette) =>
   },
   // 웹 .emotion-item:not(.active) opacity 0.7
   itemInactive: { opacity: 0.7 },
-  // 웹 .emotion-img: 원형, 그림자
+  // 웹 .emotion-img: width 30vw, max 130px, 원형, 그림자
+  //  (앱은 max-width 가 없어 아이콘이 과도하게 커지던 버그 → 고정 120)
   itemImg: {
-    width: '78%',
-    aspectRatio: 1,
-    borderRadius: 999,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     shadowColor: 'rgba(100,0,0,1)',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
