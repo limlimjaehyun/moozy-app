@@ -72,6 +72,19 @@ export default function CalendarScreen() {
   for (let i = 0; i < leading; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
+  // 빈 날 채우기: 이 달의 '지나간 날(오늘 포함)' 중 기록이 없는 날.
+  //  미래 날짜/다음 달은 아직 안 왔으니 세지 않는다.
+  const isPastOrToday = (day: number) => {
+    const d = new Date(year, month - 1, day);
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return d <= t;
+  };
+  const emptyPastDays: number[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    if (isPastOrToday(d) && !moodMap[ymd(year, month, d)]) emptyPastDays.push(d);
+  }
+  const emptyCount = emptyPastDays.length;
+
   const prevMonth = () => {
     if (month === 1) {
       setYear(year - 1);
@@ -135,6 +148,19 @@ export default function CalendarScreen() {
           {displayName}님이 남긴 나만의 무드를{'\n'}돌아보아요.
         </Text>
 
+        {/* 빈 날 채우기 안내 배너 (지나간 날 중 비어있는 게 있을 때만) */}
+        {!loading && emptyCount > 0 && (
+          <TouchableOpacity
+            style={styles.emptyBanner}
+            activeOpacity={0.85}
+            onPress={() => setSelected(ymd(year, month, emptyPastDays[0]))}
+          >
+            <Text style={styles.emptyBannerText}>
+              이번 달, 아직 담지 못한 하루가 {emptyCount}일 있어요 🌙
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {/* 캘린더 카드 (웹 .calendar-container #FFE9E9) */}
         <View style={styles.card}>
           {/* 월 헤더 */}
@@ -174,6 +200,8 @@ export default function CalendarScreen() {
                 const date = ymd(year, month, day);
                 const mood = moodMap[date];
                 const isToday = date === todayStr;
+                // 지나간 날인데 기록이 없으면 '빈 날'(점선 표시로 채우기 유도).
+                const isEmptyPast = !mood && isPastOrToday(day);
                 const col = i % 7;
                 return (
                   <TouchableOpacity
@@ -182,7 +210,13 @@ export default function CalendarScreen() {
                     onPress={() => onDayPress(day)}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.dayInner, isToday && styles.todayInner]}>
+                    <View
+                      style={[
+                        styles.dayInner,
+                        isToday && styles.todayInner,
+                        isEmptyPast && !isToday && styles.emptyDayInner,
+                      ]}
+                    >
                       {mood ? (
                         <Image
                           source={emotionImages[mood.emotion]}
@@ -350,8 +384,26 @@ const styles = StyleSheet.create({
   },
   // 웹 .day.today: #FFD7C9 배경
   todayInner: { backgroundColor: '#FFD7C9' },
+  // 빈 날(지나간 날, 기록 없음): 점선 원 테두리로 '채우기' 유도
+  emptyDayInner: {
+    borderWidth: 1,
+    borderColor: '#E5A48F',
+    borderStyle: 'dashed',
+  },
   cellDay: { color: '#1A2B4B', fontSize: 13 },
   cellIcon: { width: 34, height: 34, borderRadius: 17 },
+
+  // 빈 날 채우기 안내 배너
+  emptyBanner: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  emptyBannerText: { color: '#FFF4F1', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 
   // 날짜 상세 팝업 (웹 .diary-popup 재현)
   modalBackdrop: {
