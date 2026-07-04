@@ -21,7 +21,7 @@ import { colors, emotionLabels, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일한 순서.
-const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited'];
+const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious'];
 
 export default function SelectEmotionScreen({ date }: { date?: string }) {
   const { navigate, goHome } = useNav();

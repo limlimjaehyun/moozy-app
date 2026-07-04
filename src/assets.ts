@@ -12,6 +12,9 @@ export const emotionImages: Record<string, ImageSourcePropType> = {
   sad: require('../assets/emotions/sad.png'),
   surprised: require('../assets/emotions/surprised.png'),
   tired: require('../assets/emotions/tired.png'),
+  // 무기력/불안 — 임시로 피곤/당황 아이콘 재사용(별도 png 로 복사해둠, 추후 교체).
+  lethargic: require('../assets/emotions/lethargic.png'),
+  anxious: require('../assets/emotions/anxious.png'),
 };
 
 export const characterImage: ImageSourcePropType = require('../assets/emotions/character.png');

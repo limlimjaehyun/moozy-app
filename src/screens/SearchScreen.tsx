@@ -21,7 +21,7 @@ import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
-const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited'];
+const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious'];
 
 export default function SearchScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();

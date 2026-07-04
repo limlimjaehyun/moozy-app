@@ -83,6 +83,8 @@ export const emotionLabels: Record<string, string> = {
   tired: '피곤',
   sad: '슬픔',
   surprised: '당황',
+  lethargic: '무기력',
+  anxious: '불안',
 };
 
 // 감정별 이모지 + 대표색 (정교한 캐릭터 PNG 는 추후 에셋으로 교체)
@@ -93,6 +95,8 @@ export const emotionEmoji: Record<string, string> = {
   tired: '😪',
   sad: '😢',
   surprised: '😲',
+  lethargic: '🫥',
+  anxious: '😰',
 };
 
 export const emotionColor: Record<string, string> = {
@@ -102,6 +106,8 @@ export const emotionColor: Record<string, string> = {
   tired: '#A7C4E0',
   sad: '#8FA8D8',
   surprised: '#C9A7E0',
+  lethargic: '#9AA0A8',
+  anxious: '#B0A4D8',
 };
 
 export const emotions = Object.keys(emotionLabels);

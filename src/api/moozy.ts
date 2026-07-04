@@ -10,6 +10,7 @@ export type User = {
   username: string;
   nickname: string;
   is_premium: boolean;
+  persona?: string; // 'student'|'soldier'|'worker'|'homemaker'|'exam'|'etc'|''
 };
 
 export type Mood = {
@@ -32,7 +33,14 @@ export type Insight = {
     streak: number;
     trend: 'up' | 'down' | 'flat' | null;
     weekday_pattern?: WeekdayStat[];
+    burnout?: BurnoutHint;
   };
+};
+
+export type BurnoutHint = {
+  level: 'watch' | 'high' | null;
+  ratio: number;
+  message: string | null;
 };
 
 export type WeekdayStat = {
@@ -125,6 +133,21 @@ export function getMe(): Promise<User> {
 export function updateNickname(nickname: string): Promise<User> {
   return apiFetch<User>('/auth/me/', { method: 'PATCH', body: { nickname } });
 }
+
+/** 페르소나 변경(위로 메시지 톤 맞춤). '' 는 범용. */
+export function updatePersona(persona: string): Promise<User> {
+  return apiFetch<User>('/auth/me/', { method: 'PATCH', body: { persona } });
+}
+
+// 페르소나 목록(라벨) — 앱/설정 UI 에서 공용.
+export const PERSONAS: { key: string; label: string }[] = [
+  { key: 'student', label: '대학생' },
+  { key: 'soldier', label: '군인' },
+  { key: 'worker', label: '직장인' },
+  { key: 'homemaker', label: '주부' },
+  { key: 'exam', label: '수험생' },
+  { key: 'etc', label: '그 외' },
+];
 
 // ---- 계정 관리 ----
 /** 로그인 상태에서 비밀번호 변경. */

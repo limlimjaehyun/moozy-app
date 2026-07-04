@@ -228,6 +228,28 @@ export default function InsightScreen() {
           <WeekdayChart data={insight!.stats.weekday_pattern} />
         )}
 
+        {/* 번아웃 보조 힌트 (message 있을 때만, 확언 아님) */}
+        {insight!.stats.burnout?.message && (
+          <View
+            style={[
+              styles.card,
+              styles.burnoutCard,
+              {
+                borderColor:
+                  insight!.stats.burnout.level === 'high' ? colors.coral : '#FFD2C7',
+              },
+            ]}
+          >
+            <View style={styles.cardHeader}>
+              <Text style={styles.badge}>체크</Text>
+              <Text style={styles.cardSubtext}>
+                {insight!.stats.burnout.level === 'high' ? '잠깐 쉬어가요' : '가볍게 살펴봐요'}
+              </Text>
+            </View>
+            <Text style={styles.burnoutText}>{insight!.stats.burnout.message}</Text>
+          </View>
+        )}
+
         {/* 요약 카드 (흰 박스) */}
         <View style={styles.summaryCard}>
           <Text style={styles.badge}>요약</Text>
@@ -354,6 +376,15 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 21,
     textAlign: 'left',
+  },
+  // 번아웃 힌트 카드 (테두리 강조)
+  burnoutCard: { borderWidth: 1.5 },
+  burnoutText: {
+    color: colors.textLight,
+    fontSize: 14,
+    fontWeight: '500',
+    lineHeight: 22,
+    marginTop: 12,
   },
   // 웹 .summary-card: 반투명 + 안에 흰 박스
   summaryCard: {

@@ -24,12 +24,16 @@ import {
   getReminderSetting,
   scheduleDailyReminder,
 } from '../lib/notifications';
+import * as api from '../api/moozy';
+import { PERSONAS } from '../api/moozy';
+import { useAuth } from '../auth/AuthContext';
 import { colors, ThemePalette } from '../theme';
 import { ThemeMode, useTheme, useThemedColors } from '../theme/ThemeContext';
 
 export default function SettingsScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { mode, setMode } = useTheme();
+  const { user, refreshUser } = useAuth();
   const p = useThemedColors();
   const styles = useMemo(() => makeStyles(p), [p]);
 
@@ -38,6 +42,23 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
+  const [persona, setPersona] = useState<string>(user?.persona ?? '');
+  const [savingPersona, setSavingPersona] = useState(false);
+
+  const onPickPersona = async (key: string) => {
+    const next = persona === key ? '' : key; // 다시 누르면 해제
+    setPersona(next);
+    setSavingPersona(true);
+    try {
+      await api.updatePersona(next);
+      await refreshUser();
+    } catch {
+      // 실패 시 이전 값 복원
+      setPersona(user?.persona ?? '');
+    } finally {
+      setSavingPersona(false);
+    }
+  };
 
   useEffect(() => {
     getReminderSetting().then((s) => {
@@ -110,6 +131,31 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
       >
+        {/* 나는 이런 사람이에요 (페르소나) → 위로 메시지 맞춤 */}
+        <Text style={styles.section}>나를 잘 설명하는 건?</Text>
+        <View style={styles.card}>
+          <Text style={[styles.rowSub, { paddingTop: 12 }]}>
+            선택하면 상황에 맞는 위로 메시지를 보여드려요. (다시 누르면 해제)
+          </Text>
+          <View style={styles.personaWrap}>
+            {PERSONAS.map((it) => {
+              const active = persona === it.key;
+              return (
+                <TouchableOpacity
+                  key={it.key}
+                  style={[styles.personaChip, active && styles.personaChipActive]}
+                  onPress={() => onPickPersona(it.key)}
+                  disabled={savingPersona}
+                >
+                  <Text style={[styles.personaText, active && styles.personaTextActive]}>
+                    {it.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         {/* 리마인더 */}
         <Text style={styles.section}>매일 기록 알림</Text>
         <View style={styles.card}>
@@ -239,4 +285,15 @@ const makeStyles = (p: ThemePalette) =>
     radio: { color: colors.coral, fontSize: 18 },
     arrow: { color: p.textPrimary, fontSize: 20 },
     hr: { height: 1, backgroundColor: p.cardBorder },
+    personaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 14 },
+    personaChip: {
+      borderWidth: 1.5,
+      borderColor: colors.coral,
+      borderRadius: 20,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+    },
+    personaChipActive: { backgroundColor: colors.coral },
+    personaText: { color: colors.coral, fontSize: 14, fontWeight: '600' },
+    personaTextActive: { color: '#fff' },
   });
