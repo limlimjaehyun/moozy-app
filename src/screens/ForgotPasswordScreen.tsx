@@ -65,8 +65,8 @@ export default function ForgotPasswordScreen({ onBack }: { onBack: () => void })
       setErr('재설정 코드 형식이 올바르지 않아요. (uid=..&token=..)');
       return;
     }
-    if (newPw.length < 4) {
-      setErr('비밀번호는 4자 이상이어야 해요.');
+    if (newPw.length < 8) {
+      setErr('비밀번호는 8자 이상이어야 해요.');
       return;
     }
     if (newPw !== newPw2) {
@@ -148,7 +148,7 @@ export default function ForgotPasswordScreen({ onBack }: { onBack: () => void })
             />
             <TextInput
               style={styles.input}
-              placeholder="새 비밀번호 (4자 이상)"
+              placeholder="새 비밀번호 (8자 이상)"
               placeholderTextColor="#999"
               secureTextEntry
               value={newPw}

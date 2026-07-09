@@ -25,11 +25,14 @@ const KAKAO_AUTHORIZE_URL = 'https://kauth.kakao.com/oauth/authorize';
 const APP_RETURN_URL = 'moozy://kakao';
 
 function buildAuthorizeUrl(): string {
+  // scope 는 명시하지 않는다. 콘솔의 동의항목 설정에 profile_nickname 이
+  // '선택/미설정'이면 강제 scope 요청이 오히려 에러를 낸다. scope 를 비우면
+  // 카카오가 앱에 설정된 기본 동의항목대로 처리하고, 닉네임은 백엔드 allauth
+  // 어댑터가 가져온다(없으면 username 폴백).
   const params = new URLSearchParams({
     client_id: KAKAO_REST_KEY,
     redirect_uri: KAKAO_REDIRECT_URI,
     response_type: 'code',
-    scope: 'profile_nickname',
   });
   return `${KAKAO_AUTHORIZE_URL}?${params.toString()}`;
 }

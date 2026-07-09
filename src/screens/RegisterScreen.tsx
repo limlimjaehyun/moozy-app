@@ -33,8 +33,8 @@ export default function RegisterScreen({ onBack }: { onBack: () => void }) {
       setError('아이디와 비밀번호를 입력해주세요.');
       return;
     }
-    if (password.length < 4) {
-      setError('비밀번호는 4자 이상이어야 해요.');
+    if (password.length < 8) {
+      setError('비밀번호는 8자 이상이어야 해요.');
       return;
     }
     if (password !== password2) {
@@ -90,7 +90,7 @@ export default function RegisterScreen({ onBack }: { onBack: () => void }) {
         />
         <TextInput
           style={styles.input}
-          placeholder="비밀번호 (4자 이상)"
+          placeholder="비밀번호 (8자 이상)"
           placeholderTextColor="#999"
           secureTextEntry
           value={password}
