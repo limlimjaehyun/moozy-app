@@ -82,6 +82,15 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
         await cancelReminder();
         setReminderOn(false);
       }
+      // 서버에도 알린다 — 로컬 스케줄만으론 서버가 발송 시각을 알 수 없다.
+      //  실패해도 로컬 알림은 이미 걸렸으므로 사용자 흐름은 막지 않는다.
+      void api
+        .updateNotificationSettings({
+          reminder_enabled: on,
+          reminder_hour: reminderTime.hour,
+          reminder_minute: reminderTime.minute,
+        })
+        .catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -97,6 +106,12 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
     if (reminderOn) {
       await scheduleDailyReminder(hour, minute);
     }
+    void api
+      .updateNotificationSettings({
+        reminder_hour: hour,
+        reminder_minute: minute,
+      })
+      .catch(() => {});
   };
 
   const onExport = (type: 'json' | 'csv') => {

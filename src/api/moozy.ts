@@ -141,6 +141,7 @@ export function updatePersona(persona: string): Promise<User> {
 
 // 페르소나 목록(라벨) — 앱/설정 UI 에서 공용.
 export const PERSONAS: { key: string; label: string }[] = [
+  { key: 'teen', label: '중·고등학생' },
   { key: 'student', label: '대학생' },
   { key: 'soldier', label: '군인' },
   { key: 'worker', label: '직장인' },
@@ -244,4 +245,50 @@ export function deleteMood(date: string): Promise<void> {
 // ---- 인사이트 ----
 export function getInsights(): Promise<Insight> {
   return apiFetch<Insight>('/insights/');
+}
+
+// ---- 푸시 알림 ----
+/** 서버가 보내는 알림 설정. 기기 로컬이 아니라 계정에 붙는다. */
+export type NotificationSettings = {
+  reminder_enabled: boolean;
+  reminder_hour: number;
+  reminder_minute: number;
+  notify_burnout: boolean;
+  notify_comeback: boolean;
+  notify_weekly: boolean;
+  rhythm: 'daily' | 'weekly';
+};
+
+/** Expo 푸시 토큰을 서버에 등록(로그인 직후 호출). */
+export function registerPushToken(
+  token: string,
+  platform: string,
+): Promise<{ registered: boolean }> {
+  return apiFetch('/push/register/', {
+    method: 'POST',
+    body: { token, platform },
+  });
+}
+
+/** 로그아웃 시 토큰 비활성화 — 다른 사람 기기로 알림이 가지 않게. */
+export function unregisterPushToken(
+  token: string,
+): Promise<{ unregistered: boolean }> {
+  return apiFetch('/push/unregister/', {
+    method: 'POST',
+    body: { token },
+  });
+}
+
+export function getNotificationSettings(): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>('/notifications/settings/');
+}
+
+export function updateNotificationSettings(
+  patch: Partial<NotificationSettings>,
+): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>('/notifications/settings/', {
+    method: 'PATCH',
+    body: patch,
+  });
 }
