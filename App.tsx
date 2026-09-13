@@ -10,6 +10,7 @@ import { NavProvider, useNav } from './src/nav/Navigator';
 import AccountScreen from './src/screens/AccountScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import ImportDataScreen from './src/screens/ImportDataScreen';
 import InsightScreen from './src/screens/InsightScreen';
 import MyPageScreen from './src/screens/MyPageScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -47,7 +48,14 @@ function Screens() {
       screen = <MyPageScreen />;
       break;
     case 'selectEmotion':
-      screen = <SelectEmotionScreen date={route.date} />;
+      screen = (
+        <SelectEmotionScreen
+          date={route.date}
+          initialEmotion={route.initialEmotion}
+          initialNote={route.initialNote}
+          edit={route.edit}
+        />
+      );
       break;
     case 'writeNote':
       screen = (
@@ -55,6 +63,7 @@ function Screens() {
           emotion={route.emotion}
           date={route.date}
           initialNote={route.initialNote}
+          edit={route.edit}
         />
       );
       break;
@@ -69,6 +78,9 @@ function Screens() {
       break;
     case 'settings':
       screen = <SettingsScreen onBack={backToMypage} />;
+      break;
+    case 'import':
+      screen = <ImportDataScreen onBack={() => navigate({ name: 'settings' })} />;
       break;
     case 'home':
     default:

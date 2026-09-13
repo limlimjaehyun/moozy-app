@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,7 +44,9 @@ function PeriodCard({
         <Text style={styles.cardSubtext}>
           {period.max_mood
             ? `'${period.max_mood_label}'을 가장 많이 느끼셨어요`
-            : emptyText}
+            : period.count > 0
+              ? `기록 ${period.count}건 · 분석까지 ${period.remaining}건 더 필요해요`
+              : emptyText}
         </Text>
       </View>
       {period.max_mood && (
@@ -57,11 +60,15 @@ function PeriodCard({
               resizeMode="cover"
             />
           )}
-          <Image
-            source={emotionImages[period.max_mood]}
-            style={[styles.sliderIconBig, { left: '75%' }]}
-            resizeMode="cover"
-          />
+          {emotionImages[period.max_mood] ? (
+            <Image
+              source={emotionImages[period.max_mood]}
+              style={[styles.sliderIconBig, { left: '75%' }]}
+              resizeMode="cover"
+            />
+          ) : (
+            <Text style={[styles.sliderIconBig, styles.neutralIcon, { left: '75%' }]}>😌</Text>
+          )}
         </View>
       )}
     </View>
@@ -148,17 +155,25 @@ function WeekdayChart({ data }: { data: api.WeekdayStat[] }) {
 export default function InsightScreen() {
   const [insight, setInsight] = useState<api.Insight | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const grad = useThemedColors().gradient;
   const displayName = user?.nickname || user?.username || '○○○';
 
   useEffect(() => {
+    setLoading(true);
+    setError(false);
     api
       .getInsights()
       .then(setInsight)
+      .catch(() => {
+        setInsight(null);
+        setError(true);
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [retryToken]);
 
   if (loading) {
     return (
@@ -170,6 +185,25 @@ export default function InsightScreen() {
         />
         <View style={styles.center}>
           <ActivityIndicator color={colors.coral} size="large" />
+        </View>
+      </View>
+    );
+  }
+
+  if (error || !insight) {
+    return (
+      <View style={styles.root}>
+        <LinearGradient
+          colors={grad.colors}
+          locations={grad.locations}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>인사이트를 불러오지 못했어요.</Text>
+          <Text style={styles.errorHint}>네트워크를 확인하고 다시 시도해주세요.</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={() => setRetryToken((n) => n + 1)}>
+            <Text style={styles.retryText}>다시 시도</Text>
+          </TouchableOpacity>
         </View>
       </View>
     );
@@ -196,8 +230,8 @@ export default function InsightScreen() {
           {displayName}님의 무드 인사이트를{'\n'}MOOZY가 정리했어요.
         </Text>
 
-        <PeriodCard badge="주간" period={insight!.week} emptyText="이번 주에는 아직 기록이 없어요" />
-        <PeriodCard badge="월간" period={insight!.month} emptyText="이번 달에는 아직 기록이 없어요" />
+        <PeriodCard badge="주간" period={insight.week} emptyText="이번 주에는 아직 기록이 없어요" />
+        <PeriodCard badge="월간" period={insight.month} emptyText="이번 달에는 아직 기록이 없어요" />
 
         {hasPattern && (
           <View style={[styles.card, styles.statCard]}>
@@ -269,6 +303,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.navy },
   scroll: { flex: 1, backgroundColor: 'transparent' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorBox: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
+  errorText: { color: colors.cream, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  errorHint: { color: colors.textGray, fontSize: 13, marginTop: 8, textAlign: 'center' },
+  retryButton: { marginTop: 18, backgroundColor: colors.coral, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 26 },
+  retryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   // 웹 .phone padding 좌우 25
   content: { paddingHorizontal: 25, paddingBottom: 40 },
   // 웹 .top: 코랄 18px 700
@@ -345,6 +384,13 @@ const styles = StyleSheet.create({
     top: '50%',
     marginTop: -41,
     marginLeft: -41,
+  },
+  neutralIcon: {
+    textAlign: 'center',
+    fontSize: 42,
+    lineHeight: 82,
+    backgroundColor: '#DDE4EA',
+    overflow: 'hidden',
   },
   // 월별 분포 차트
   chartCard: {},

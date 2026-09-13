@@ -5,18 +5,28 @@
  * 상태 기반 전환을 쓴다. 필요한 화면이 늘면 그때 정식 라우터로 교체한다.
  */
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import type { ReflectionInput } from '../types/reflection';
+
+export type EntryRouteFields = {
+  date?: string;
+  initialNote?: string;
+  initialReflection?: ReflectionInput;
+  baseUpdatedAt?: string | null;
+  edit?: boolean;
+};
 
 export type Route =
   | { name: 'home' }
   | { name: 'calendar' }
   | { name: 'insight' }
   | { name: 'mypage' }
-  | { name: 'selectEmotion'; date?: string }
-  | { name: 'writeNote'; emotion: string; date?: string; initialNote?: string }
+  | ({ name: 'selectEmotion'; initialEmotion?: string } & EntryRouteFields)
+  | ({ name: 'writeNote'; emotion: string } & EntryRouteFields)
   | { name: 'account' } // 계정 관리(비번 변경/탈퇴)
   | { name: 'search' } // 무드 검색
   | { name: 'subscribe' } // 프리미엄 구독
-  | { name: 'settings' }; // 설정(알림/테마/내보내기)
+  | { name: 'settings' } // 설정(알림/테마/내보내기)
+  | { name: 'import' }; // 백업 복원
 
 type NavState = {
   route: Route;

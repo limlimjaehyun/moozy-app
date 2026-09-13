@@ -11,8 +11,6 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import * as api from '../api/moozy';
-import { API_V1 } from '../api/config';
-import { getAccess } from '../api/tokenStore';
 
 function todayStamp(): string {
   const d = new Date();
@@ -38,15 +36,12 @@ export async function exportJsonFile(): Promise<number> {
  * (엑셀 호환 UTF-8 BOM 은 서버가 붙인다.)
  */
 export async function exportCsvFile(): Promise<void> {
-  const access = await getAccess();
   const dest = new File(Paths.cache, `moozy_backup_${todayStamp()}.csv`);
   if (dest.exists) dest.delete();
-  const downloaded = await File.downloadFileAsync(
-    `${API_V1}/export/?type=csv`,
-    dest,
-    { headers: access ? { Authorization: `Bearer ${access}` } : undefined },
-  );
-  await shareFile(downloaded.uri, 'text/csv');
+  const csv = await api.exportMoodsCsv();
+  dest.create();
+  dest.write(csv);
+  await shareFile(dest.uri, 'text/csv');
 }
 
 async function shareFile(uri: string, mimeType: string) {

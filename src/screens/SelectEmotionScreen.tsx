@@ -21,16 +21,27 @@ import { colors, emotionLabels, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일한 순서.
-const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious'];
+const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious', 'calm'];
 
-export default function SelectEmotionScreen({ date }: { date?: string }) {
+export default function SelectEmotionScreen({
+  date,
+  initialEmotion,
+  initialNote,
+  edit = false,
+}: {
+  date?: string;
+  initialEmotion?: string;
+  initialNote?: string;
+  edit?: boolean;
+}) {
   const { navigate, goHome } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const p = useThemedColors();
   const styles = useMemo(() => makeStyles(p), [p]);
   // 웹은 기본 happy 가 active.
-  const [selected, setSelected] = useState<string>('happy');
+  const [selected, setSelected] = useState<string>(initialEmotion ?? 'happy');
+  const draftNote = initialNote;
 
   const displayName = user?.nickname || user?.username || '○○○';
 
@@ -64,11 +75,17 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
                 activeOpacity={0.9}
                 onPress={() => setSelected(e)}
               >
-                <Image
-                  source={emotionImages[e]}
-                  style={[styles.itemImg, active && styles.itemImgActive]}
-                  resizeMode="cover"
-                />
+                {emotionImages[e] ? (
+                  <Image
+                    source={emotionImages[e]}
+                    style={[styles.itemImg, active && styles.itemImgActive]}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.itemImg, styles.neutralImg, active && styles.itemImgActive]}>
+                    <Text style={styles.neutralEmoji}>😌</Text>
+                  </View>
+                )}
                 <Text style={[styles.itemLabel, active && styles.itemLabelActive]}>
                   {emotionLabels[e]}
                 </Text>
@@ -82,7 +99,7 @@ export default function SelectEmotionScreen({ date }: { date?: string }) {
       <TouchableOpacity
         style={[styles.nextBtn, { bottom: insets.bottom + 24 }]}
         activeOpacity={0.9}
-        onPress={() => navigate({ name: 'writeNote', emotion: selected, date })}
+        onPress={() => navigate({ name: 'writeNote', emotion: selected, date, initialNote: draftNote, edit })}
       >
         <Text style={styles.nextText}>다음</Text>
       </TouchableOpacity>
@@ -156,6 +173,8 @@ const makeStyles = (p: ThemePalette) =>
     shadowOffset: { width: 0, height: 13 },
     shadowRadius: 13,
   },
+  neutralImg: { backgroundColor: '#DDE4EA', alignItems: 'center', justifyContent: 'center' },
+  neutralEmoji: { fontSize: 54 },
   // 웹 .emotion-label: 코랄 테두리 pill
   itemLabel: {
     marginTop: 10,

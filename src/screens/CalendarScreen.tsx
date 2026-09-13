@@ -43,6 +43,7 @@ export default function CalendarScreen() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [moodMap, setMoodMap] = useState<Record<string, api.Mood>>({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   // 날짜 탭 시 뜨는 상세 팝업(웹 diary-popup 재현). null=닫힘.
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -51,6 +52,7 @@ export default function CalendarScreen() {
 
   useEffect(() => {
     setLoading(true);
+    setError(false);
     api
       .listMoods(year, month)
       .then((moods) => {
@@ -60,6 +62,7 @@ export default function CalendarScreen() {
         });
         setMoodMap(map);
       })
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [year, month]);
 
@@ -104,13 +107,15 @@ export default function CalendarScreen() {
   };
 
   const reload = () => {
+    setError(false);
+    setLoading(true);
     api.listMoods(year, month).then((moods) => {
       const map: Record<string, api.Mood> = {};
       moods.forEach((m) => {
         map[m.date] = m;
       });
       setMoodMap(map);
-    });
+    }).catch(() => setError(true)).finally(() => setLoading(false));
   };
 
   const selectedMood = selected ? moodMap[selected] : undefined;
@@ -162,6 +167,15 @@ export default function CalendarScreen() {
         )}
 
         {/* 캘린더 카드 (웹 .calendar-container #FFE9E9) */}
+        {error && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>기록을 불러오지 못했어요.</Text>
+            <Text style={styles.errorHint}>네트워크를 확인하고 다시 시도해주세요.</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={reload}>
+              <Text style={styles.retryText}>다시 시도</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.card}>
           {/* 월 헤더 */}
           <View style={styles.header}>
@@ -218,11 +232,15 @@ export default function CalendarScreen() {
                       ]}
                     >
                       {mood ? (
-                        <Image
-                          source={emotionImages[mood.emotion]}
-                          style={styles.cellIcon}
-                          resizeMode="cover"
-                        />
+                        emotionImages[mood.emotion] ? (
+                          <Image
+                            source={emotionImages[mood.emotion]}
+                            style={styles.cellIcon}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <Text style={styles.cellEmoji}>😌</Text>
+                        )
                       ) : (
                         <Text style={[styles.cellDay, col >= 5 && styles.weekend]}>
                           {day}
@@ -255,11 +273,15 @@ export default function CalendarScreen() {
             {selectedMood ? (
               <>
                 <View style={styles.popupRow}>
-                  <Image
-                    source={emotionImages[selectedMood.emotion]}
-                    style={styles.popupIcon}
-                    resizeMode="cover"
-                  />
+                  {emotionImages[selectedMood.emotion] ? (
+                    <Image
+                      source={emotionImages[selectedMood.emotion]}
+                      style={styles.popupIcon}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={styles.popupEmoji}>😌</Text>
+                  )}
                   <View style={styles.popupNoteBox}>
                     <Text style={styles.popupEmotion}>
                       {emotionLabels[selectedMood.emotion] ?? selectedMood.emotion_label}
@@ -285,6 +307,7 @@ export default function CalendarScreen() {
                         emotion: m.emotion,
                         date: d,
                         initialNote: m.note,
+                        edit: true,
                       });
                     }}
                   >
@@ -317,6 +340,11 @@ export default function CalendarScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.navy },
   phone: { flex: 1, paddingHorizontal: 25 },
+  errorBox: { backgroundColor: 'rgba(255,244,241,0.16)', borderRadius: 16, padding: 16, marginBottom: 14, alignItems: 'center' },
+  errorText: { color: '#FFF4F1', fontSize: 15, fontWeight: '700' },
+  errorHint: { color: '#E3E3E3', fontSize: 12, marginTop: 6 },
+  retryButton: { marginTop: 12, backgroundColor: colors.coral, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 20 },
+  retryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   // 웹 .top: 코랄 20px 600
   top: {
     color: colors.coral,
@@ -392,6 +420,7 @@ const styles = StyleSheet.create({
   },
   cellDay: { color: '#1A2B4B', fontSize: 13 },
   cellIcon: { width: 34, height: 34, borderRadius: 17 },
+  cellEmoji: { fontSize: 25 },
 
   // 빈 날 채우기 안내 배너
   emptyBanner: {
@@ -428,6 +457,7 @@ const styles = StyleSheet.create({
   popupDate: { color: '#1A2B4B', fontSize: 16, fontWeight: '700', marginBottom: 12 },
   popupRow: { flexDirection: 'row', alignItems: 'flex-start' },
   popupIcon: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
+  popupEmoji: { fontSize: 40, width: 56, textAlign: 'center', marginRight: 12 },
   popupNoteBox: {
     flex: 1,
     backgroundColor: '#fff',

@@ -46,16 +46,22 @@ export default function HomeScreen() {
   const grad = useThemedColors().gradient;
   const [todayMood, setTodayMood] = useState<api.Mood | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
 
   // 화면 진입 시 오늘 무드 1건만 확인(있으면 캐릭터/상태문구/버튼이 바뀐다).
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setError(false);
     (async () => {
       try {
         const moods = await api.listMoods();
         if (!alive) return;
         const today = todayISO();
         setTodayMood(moods.find((m) => m.date === today) ?? null);
+      } catch {
+        if (alive) setError(true);
       } finally {
         if (alive) setLoading(false);
       }
@@ -63,7 +69,7 @@ export default function HomeScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [retryToken]);
 
   if (loading) {
     return (
@@ -75,6 +81,21 @@ export default function HomeScreen() {
         />
         <View style={styles.center}>
           <ActivityIndicator color={colors.coral} size="large" />
+        </View>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.root}>
+        <LinearGradient colors={grad.colors} locations={grad.locations} style={StyleSheet.absoluteFill} />
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>오늘 기록을 불러오지 못했어요.</Text>
+          <Text style={styles.errorHint}>네트워크를 확인하고 다시 시도해주세요.</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={() => setRetryToken((n) => n + 1)}>
+            <Text style={styles.retryText}>다시 시도</Text>
+          </TouchableOpacity>
         </View>
       </View>
     );
@@ -132,6 +153,7 @@ export default function HomeScreen() {
                 emotion: todayMood.emotion,
                 date: todayMood.date,
                 initialNote: todayMood.note,
+                edit: true,
               });
             } else {
               navigate({ name: 'selectEmotion', date: todayISO() });
@@ -150,6 +172,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.navy },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorBox: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
+  errorText: { color: colors.cream, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  errorHint: { color: colors.textGray, fontSize: 13, marginTop: 8, textAlign: 'center' },
+  retryButton: { marginTop: 18, backgroundColor: colors.coral, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 26 },
+  retryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   // 웹 .phone: padding 0 25px, flex column, space-between
   phone: {
     flex: 1,

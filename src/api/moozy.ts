@@ -4,6 +4,8 @@
  */
 import { apiFetch } from './client';
 import { saveTokens } from './tokenStore';
+import type { ReflectionInput } from '../types/reflection';
+import { deleteMoodOffline, getLocalMood, listLocalMoods, saveMoodOffline } from '../lib/offline';
 
 // ---- 타입 ----
 export type User = {
@@ -19,6 +21,12 @@ export type Mood = {
   emotion_label: string;
   note: string;
   updated_at: string | null;
+  situation?: string;
+  coping_action?: string;
+  outcome?: '' | 'better' | 'same' | 'worse' | 'unsure';
+  sync_status?: 'synced' | 'pending' | 'conflict' | 'validation_error';
+  sync_error?: string;
+  conflict_current?: Mood | null;
 };
 
 export type Insight = {
@@ -34,6 +42,9 @@ export type Insight = {
     trend: 'up' | 'down' | 'flat' | null;
     weekday_pattern?: WeekdayStat[];
     burnout?: BurnoutHint;
+    record_count: number;
+    analysis_days: number | null;
+    rhythm: 'daily' | 'weekly';
   };
 };
 
@@ -56,6 +67,30 @@ type MoodPeriod = {
   max_mood: string | null;
   max_mood_label: string | null;
   counts: Record<string, number>;
+  count: number;
+  min_required: number;
+  remaining: number;
+  has_enough_data: boolean;
+  period_start: string;
+  period_end: string;
+};
+
+export type SubscriptionProduct = {
+  name: string;
+  price: number;
+  currency: string;
+  interval: 'month' | string;
+  features: string[];
+  free_features: string[];
+  payments_enabled: boolean;
+};
+
+export type SubscriptionPayload = {
+  status: string;
+  is_premium: boolean;
+  current_period_end: string | null;
+  product: SubscriptionProduct;
+  launch_interest: boolean;
 };
 
 // ---- 인증 ----
@@ -203,6 +238,34 @@ export function exportMoodsJson(): Promise<{
   return apiFetch('/export/?type=json');
 }
 
+export function exportMoodsCsv(): Promise<string> {
+  return apiFetch<string>('/export/?type=csv', { responseType: 'text' });
+}
+
+export type ImportResult = {
+  dry_run: boolean;
+  valid: number;
+  created: number;
+  replaced: number;
+  skipped: number;
+  errors: { index: number; detail: string }[];
+  conflict: 'skip' | 'replace';
+};
+
+export function importMoods(
+  moods: Array<{ date: string; emotion: string; note?: string }>,
+  options: { conflict?: 'skip' | 'replace'; dryRun?: boolean } = {},
+): Promise<ImportResult> {
+  return apiFetch<ImportResult>('/import/', {
+    method: 'POST',
+    body: {
+      moods,
+      conflict: options.conflict ?? 'skip',
+      dry_run: options.dryRun ?? true,
+    },
+  });
+}
+
 // ---- 무드 ----
 export function listMoods(
   year?: number,
@@ -231,20 +294,60 @@ export function saveMood(
   emotion: string,
   note: string,
   date?: string,
+  reflection?: ReflectionInput,
+  options?: { baseUpdatedAt?: string | null; mutationId?: string },
 ): Promise<Mood> {
-  return apiFetch<Mood>('/moods/', {
-    method: 'POST',
-    body: { emotion, note, ...(date ? { date } : {}) },
-  });
+  const local = date ? getLocalMood(date) : null;
+  const draft: Mood = {
+    date: date ?? new Date().toISOString().slice(0, 10),
+    emotion,
+    emotion_label: emotion,
+    note,
+    updated_at: local?.updated_at ?? null,
+    situation: reflection?.situation ?? '',
+    coping_action: reflection?.coping_action ?? '',
+    outcome: reflection?.outcome ?? '',
+  };
+  try {
+    return Promise.resolve(saveMoodOffline(draft, options?.baseUpdatedAt)) as Promise<Mood>;
+  } catch {
+    return apiFetch<Mood>('/moods/', {
+      method: 'POST',
+      body: { emotion, note, ...(date ? { date } : {}), ...reflection,
+        ...(options?.baseUpdatedAt !== undefined ? { base_updated_at: options.baseUpdatedAt } : {}),
+        ...(options?.mutationId ? { mutation_id: options.mutationId } : {}) },
+    });
+  }
 }
 
 export function deleteMood(date: string): Promise<void> {
+  try {
+    const queued = deleteMoodOffline(date);
+    if (queued) return Promise.resolve(undefined);
+  } catch {
+    // Fall back to the API when there is no active durable account.
+  }
   return apiFetch<void>(`/moods/${date}/`, { method: 'DELETE' });
 }
 
 // ---- 인사이트 ----
 export function getInsights(): Promise<Insight> {
   return apiFetch<Insight>('/insights/');
+}
+
+export function getSubscription(): Promise<SubscriptionPayload> {
+  return apiFetch<SubscriptionPayload>('/subscription/');
+}
+
+export function requestLaunchInterest(enabled = true): Promise<SubscriptionPayload> {
+  return apiFetch<SubscriptionPayload>('/subscription/interest/', {
+    method: 'POST',
+    body: { enabled },
+  });
+}
+
+export function cancelSubscription(): Promise<SubscriptionPayload> {
+  return apiFetch<SubscriptionPayload>('/subscription/cancel/', { method: 'POST' });
 }
 
 // ---- 푸시 알림 ----

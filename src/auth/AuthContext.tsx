@@ -16,6 +16,8 @@ import { AuthError } from '../api/client';
 import * as api from '../api/moozy';
 import { clearTokens, getAccess, resetOnboarded } from '../api/tokenStore';
 import { registerPush, unregisterPush } from '../lib/push';
+import { cancelReminder } from '../lib/notifications';
+import { activateOffline, deactivateOffline } from '../lib/offline';
 
 type AuthState = {
   user: api.User | null;
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (access) {
           const me = await api.getMe();
           setUser(me);
+          activateOffline(me);
         }
       } catch (e) {
         // 토큰 만료/무효 → 비로그인 상태로 둔다.
@@ -55,6 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 로그인 직후 푸시 토큰을 서버에 등록한다.
   //  실패해도 로그인 자체는 성공 처리한다(알림은 부가 기능).
   const afterSignIn = async (u: api.User) => {
+    activateOffline(u);
     setUser(u);
     void registerPush();
   };
@@ -82,8 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut: async () => {
         // 토큰을 지우기 전에 해제해야 인증 헤더가 살아 있다.
         await unregisterPush();
+        await cancelReminder();
         await clearTokens();
         await resetOnboarded(); // 로그아웃하면 온보딩을 다시 보여준다
+        deactivateOffline();
         setUser(null);
       },
       refreshUser: async () => {

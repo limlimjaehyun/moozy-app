@@ -1,7 +1,7 @@
 /**
  * 로그인 화면 — Figma(157:2681) 정확 재현.
  * 네이비 배경 + MOZY 로고 + 부제 + 캐릭터 + 노란 카카오 버튼.
- * 이메일 로그인은 카카오 키 설정 전 테스트용으로 '개발자 로그인' 토글에 숨겨둔다.
+ * 이메일 로그인은 소셜 로그인 설정과 무관하게 항상 제공한다.
  */
 import { useState } from 'react';
 import {
@@ -36,8 +36,6 @@ export default function LoginScreen() {
     setKakaoErrState(msg);
   }
 
-  // 개발자(이메일) 로그인 — 카카오 활성화 전 테스트용
-  const [devOpen, setDevOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -89,40 +87,38 @@ export default function LoginScreen() {
 
       <View style={styles.spacer} />
 
-      {/* 개발자 로그인 (열렸을 때만) */}
-      {devOpen && (
-        <View style={styles.devBox}>
-          <TextInput
-            style={styles.input}
-            placeholder="아이디(이메일)"
-            placeholderTextColor="#999"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={username}
-            onChangeText={setUsername}
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="비밀번호"
-            placeholderTextColor="#999"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <TouchableOpacity
-            style={[styles.devButton, busy && styles.disabled]}
-            onPress={onSubmit}
-            disabled={busy}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.devButtonText}>이메일로 로그인</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
+      {/* 이메일 로그인 */}
+      <View style={styles.devBox}>
+        <TextInput
+          style={styles.input}
+          placeholder="아이디(이메일)"
+          placeholderTextColor="#999"
+          autoCapitalize="none"
+          keyboardType="email-address"
+          value={username}
+          onChangeText={setUsername}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="비밀번호"
+          placeholderTextColor="#999"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
+        {error && <Text style={styles.error}>{error}</Text>}
+        <TouchableOpacity
+          style={[styles.devButton, busy && styles.disabled]}
+          onPress={onSubmit}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.devButtonText}>이메일로 로그인</Text>
+          )}
+        </TouchableOpacity>
+      </View>
 
       {kakaoErr && <Text style={styles.error}>{kakaoErr}</Text>}
 
@@ -135,8 +131,7 @@ export default function LoginScreen() {
             setKakaoErrState(null);
             kakao.login();
           } else {
-            // 카카오 키 미설정 시: 개발자 로그인 토글
-            setDevOpen((v) => !v);
+            setKakaoErrState('카카오 로그인이 아직 준비되지 않았어요. 이메일로 로그인해주세요.');
           }
         }}
       >

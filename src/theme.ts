@@ -85,6 +85,7 @@ export const emotionLabels: Record<string, string> = {
   surprised: '당황',
   lethargic: '무기력',
   anxious: '불안',
+  calm: '평온·보통',
 };
 
 // 감정별 이모지 + 대표색 (정교한 캐릭터 PNG 는 추후 에셋으로 교체)
@@ -97,6 +98,7 @@ export const emotionEmoji: Record<string, string> = {
   surprised: '😲',
   lethargic: '🫥',
   anxious: '😰',
+  calm: '😌',
 };
 
 export const emotionColor: Record<string, string> = {
@@ -108,6 +110,7 @@ export const emotionColor: Record<string, string> = {
   surprised: '#C9A7E0',
   lethargic: '#9AA0A8',
   anxious: '#B0A4D8',
+  calm: '#DDE4EA',
 };
 
 export const emotions = Object.keys(emotionLabels);

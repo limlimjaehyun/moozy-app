@@ -1,8 +1,9 @@
 /**
  * MOOZY 프리미엄 구독 화면 — 혜택 소개 + 현재 상태 + 구독 버튼.
- * 실제 결제(PG) 연동은 결제사 키가 준비되면 붙인다. 지금은 백엔드가
- * '준비 중(503)'을 반환하므로, 버튼을 누르면 안내만 표시한다(구조는 완성).
+ * 결제 설정이 켜진 경우 웹 결제 페이지로 연결하고, 아직 준비 중이면
+ * 서버에 출시 알림을 저장한다.
  */
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,46 +16,70 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiFetch } from '../api/client';
+import { API_BASE } from '../api/config';
+import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { colors } from '../theme';
 
-type SubStatus = {
-  status: string;
-  is_premium: boolean;
-  current_period_end: string | null;
-};
-
-const BENEFITS = [
-  { icon: '📊', title: '상세 인사이트', desc: '월별 감정 추이·패턴 분석을 더 깊게' },
-  { icon: '🔔', title: '맞춤 리마인더', desc: '원하는 시간에 기록 알림' },
-  { icon: '☁️', title: '데이터 백업', desc: '기록을 안전하게 내보내고 보관' },
-  { icon: '🎨', title: '테마 & 폰트', desc: '다크모드와 감성 폰트 커스터마이즈' },
-];
+const BENEFIT_ICONS = ['📊', '🔔', '☁️', '🎨'];
 
 export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const [sub, setSub] = useState<SubStatus | null>(null);
+  const [sub, setSub] = useState<api.SubscriptionPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [notifyRequested, setNotifyRequested] = useState(false);
 
   useEffect(() => {
-    apiFetch<SubStatus>('/subscription/')
-      .then(setSub)
-      .catch(() => setSub(null))
+    api.getSubscription()
+      .then((data) => {
+        setSub(data);
+        setNotifyRequested(data.launch_interest);
+      })
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, []);
 
   const isPremium = sub?.is_premium ?? user?.is_premium ?? false;
-  const [notifyRequested, setNotifyRequested] = useState(false);
 
-  // 결제(PG) 미연동 상태 — 낚시 방지를 위해 '구매'가 아니라 '출시 알림 신청'.
-  const onNotifyMe = () => {
-    setNotifyRequested(true);
-    Alert.alert(
-      '알림 신청 완료',
-      '프리미엄 결제가 열리면 가장 먼저 알려드릴게요. 지금은 무료 기능을 마음껏 이용해주세요! 🙌',
-    );
+  const onNotifyMe = async () => {
+    try {
+      const data = await api.requestLaunchInterest(true);
+      setSub(data);
+      setNotifyRequested(true);
+      Alert.alert('알림 신청 완료', '프리미엄 결제가 열리면 알려드릴게요.');
+    } catch {
+      Alert.alert('신청에 실패했어요', '잠시 후 다시 시도해주세요.');
+    }
+  };
+
+  const onStartPremium = async () => {
+    if (!sub?.product.payments_enabled) return;
+    try {
+      await WebBrowser.openBrowserAsync(`${API_BASE}/billing/subscribe/`);
+      // 결제 페이지에서 돌아온 뒤 서버의 최신 구독 상태를 반영한다.
+      setSub(await api.getSubscription());
+    } catch {
+      Alert.alert('결제 페이지를 열 수 없어요', '잠시 후 다시 시도해주세요.');
+    }
+  };
+
+  const onCancel = () => {
+    Alert.alert('구독 해지', '현재 결제 기간이 끝날 때까지는 프리미엄을 사용할 수 있어요.', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '해지하기',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setSub(await api.cancelSubscription());
+          } catch {
+            Alert.alert('해지에 실패했어요', '잠시 후 다시 시도해주세요.');
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -72,6 +97,8 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
 
         {loading ? (
           <ActivityIndicator color={colors.coral} style={{ marginTop: 20 }} />
+        ) : error ? (
+          <Text style={styles.error}>구독 정보를 불러오지 못했어요. 다시 시도해주세요.</Text>
         ) : isPremium ? (
           <View style={styles.activeCard}>
             <Text style={styles.activeText}>프리미엄 이용 중 ✨</Text>
@@ -80,17 +107,20 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
                 {sub.current_period_end.slice(0, 10)}까지
               </Text>
             )}
+            <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
+              <Text style={styles.cancelText}>구독 해지</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
 
         {/* 혜택 목록 */}
         <View style={styles.benefits}>
-          {BENEFITS.map((b) => (
-            <View key={b.title} style={styles.benefitRow}>
-              <Text style={styles.benefitIcon}>{b.icon}</Text>
+          {(sub?.product.features ?? []).map((feature, index) => (
+            <View key={feature} style={styles.benefitRow}>
+              <Text style={styles.benefitIcon}>{BENEFIT_ICONS[index % BENEFIT_ICONS.length]}</Text>
               <View style={{ flex: 1 }}>
-                <Text style={styles.benefitTitle}>{b.title}</Text>
-                <Text style={styles.benefitDesc}>{b.desc}</Text>
+                <Text style={styles.benefitTitle}>{feature}</Text>
+                <Text style={styles.benefitDesc}>프리미엄 상품에 포함된 기능</Text>
               </View>
             </View>
           ))}
@@ -100,22 +130,36 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
         {!isPremium && (
           <>
             <View style={styles.priceCard}>
-              <Text style={styles.comingSoon}>출시 예정</Text>
-              <Text style={styles.priceLabel}>예상 가격 · 월 구독</Text>
-              <Text style={styles.price}>₩4,900<Text style={styles.priceUnit}> /월</Text></Text>
-              <Text style={styles.priceHint}>결제 기능은 아직 준비 중이에요</Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.notifyBtn, notifyRequested && styles.notifyBtnDone]}
-              onPress={onNotifyMe}
-              disabled={notifyRequested}
-            >
-              <Text style={styles.notifyText}>
-                {notifyRequested ? '알림 신청됨 ✓' : '출시되면 알려주세요'}
+              <Text style={styles.comingSoon}>
+                {sub?.product.payments_enabled ? '프리미엄' : '출시 예정'}
               </Text>
-            </TouchableOpacity>
+              <Text style={styles.priceLabel}>예상 가격 · 월 구독</Text>
+              <Text style={styles.price}>₩{(sub?.product.price ?? 1900).toLocaleString()}<Text style={styles.priceUnit}> /월</Text></Text>
+              <Text style={styles.priceHint}>
+                {sub?.product.payments_enabled
+                  ? '결제 페이지에서 카드를 등록하면 바로 시작할 수 있어요'
+                  : '결제 기능은 아직 준비 중이에요'}
+              </Text>
+            </View>
+            {sub?.product.payments_enabled ? (
+              <TouchableOpacity style={styles.payBtn} onPress={onStartPremium}>
+                <Text style={styles.payText}>프리미엄 시작하기</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.notifyBtn, notifyRequested && styles.notifyBtnDone]}
+                onPress={onNotifyMe}
+                disabled={notifyRequested}
+              >
+                <Text style={styles.notifyText}>
+                  {notifyRequested ? '알림 신청됨 ✓' : '출시되면 알려주세요'}
+                </Text>
+              </TouchableOpacity>
+            )}
             <Text style={styles.notice}>
-              지금은 모든 기능을 무료로 쓸 수 있어요.
+              {sub?.product.payments_enabled
+                ? '결제 페이지에서 로그인 후 결제를 진행합니다.'
+                : '지금은 모든 기능을 무료로 쓸 수 있어요.'}
             </Text>
           </>
         )}
@@ -146,6 +190,9 @@ const styles = StyleSheet.create({
   },
   activeText: { color: colors.coral, fontSize: 18, fontWeight: '800' },
   activeSub: { color: colors.textGray, fontSize: 13, marginTop: 6 },
+  cancelBtn: { marginTop: 14, alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.textGray, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 8 },
+  cancelText: { color: colors.textGray, fontSize: 13, fontWeight: '700' },
+  error: { color: '#FFB7A6', fontSize: 13, marginTop: 18, textAlign: 'center' },
   benefits: { marginTop: 28, gap: 18 },
   benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   benefitIcon: { fontSize: 26 },
@@ -180,5 +227,13 @@ const styles = StyleSheet.create({
   },
   notifyBtnDone: { borderColor: colors.textGray, opacity: 0.7 },
   notifyText: { color: colors.coral, fontSize: 17, fontWeight: '700' },
+  payBtn: {
+    backgroundColor: colors.coral,
+    borderRadius: 18,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 18,
+  },
+  payText: { color: '#fff', fontSize: 17, fontWeight: '700' },
   notice: { color: colors.textGray, fontSize: 12, textAlign: 'center', marginTop: 12 },
 });

@@ -21,7 +21,7 @@ import { useNav } from '../nav/Navigator';
 import { colors, emotionLabels, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
-const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious'];
+const EMOTION_ORDER = ['happy', 'sad', 'tired', 'angry', 'surprised', 'excited', 'lethargic', 'anxious', 'calm'];
 
 export default function SearchScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
@@ -117,14 +117,19 @@ export default function SearchScreen({ onBack }: { onBack: () => void }) {
                   emotion: item.emotion,
                   date: item.date,
                   initialNote: item.note,
+                  edit: true,
                 })
               }
             >
-              <Image
-                source={emotionImages[item.emotion]}
-                style={styles.rowIcon}
-                resizeMode="cover"
-              />
+              {emotionImages[item.emotion] ? (
+                <Image
+                  source={emotionImages[item.emotion]}
+                  style={styles.rowIcon}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={styles.rowEmoji}>😌</Text>
+              )}
               <View style={styles.rowBody}>
                 <Text style={styles.rowDate}>
                   {item.date} · {item.emotion_label}
@@ -187,6 +192,7 @@ const makeStyles = (p: ThemePalette) =>
       marginTop: 10,
     },
     rowIcon: { width: 44, height: 44, borderRadius: 22 },
+    rowEmoji: { width: 44, height: 44, borderRadius: 22, textAlign: 'center', textAlignVertical: 'center', backgroundColor: '#DDE4EA', fontSize: 25, paddingTop: 7 },
     rowBody: { flex: 1, marginLeft: 12 },
     rowDate: { color: p.textPrimary, fontSize: 13, fontWeight: '600' },
     rowNote: { color: p.textSecondary, fontSize: 14, marginTop: 3 },

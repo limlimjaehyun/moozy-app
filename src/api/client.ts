@@ -28,6 +28,8 @@ type Options = {
   method?: string;
   body?: any;
   auth?: boolean; // 기본 true. 공개 엔드포인트는 false.
+  responseType?: 'json' | 'text';
+  headers?: Record<string, string>;
 };
 
 async function refreshAccess(): Promise<string | null> {
@@ -53,7 +55,13 @@ export async function apiFetch<T = any>(
   path: string,
   opts: Options = {},
 ): Promise<T> {
-  const { method = 'GET', body, auth = true } = opts;
+  const {
+    method = 'GET',
+    body,
+    auth = true,
+    responseType = 'json',
+    headers: extraHeaders,
+  } = opts;
 
   const buildHeaders = async (): Promise<Record<string, string>> => {
     const headers: Record<string, string> = {
@@ -63,7 +71,7 @@ export async function apiFetch<T = any>(
       const access = await getAccess();
       if (access) headers.Authorization = `Bearer ${access}`;
     }
-    return headers;
+    return { ...headers, ...(extraHeaders ?? {}) };
   };
 
   const doRequest = async (headers: Record<string, string>) =>
@@ -82,6 +90,7 @@ export async function apiFetch<T = any>(
       res = await doRequest({
         'Content-Type': 'application/json',
         Authorization: `Bearer ${newAccess}`,
+        ...(extraHeaders ?? {}),
       });
     } else {
       await clearTokens();
@@ -94,10 +103,14 @@ export async function apiFetch<T = any>(
   let data: any = null;
   const text = await res.text();
   if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
+    if (responseType === 'text') {
       data = text;
+    } else {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
     }
   }
 
