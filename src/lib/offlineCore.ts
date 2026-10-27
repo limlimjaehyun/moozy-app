@@ -17,18 +17,25 @@ export type LocalMood = Mood & {
   sync_status?: SyncStatus;
   sync_error?: string;
   conflict_current?: Mood | null;
+  conflict_deleted_at?: string | null;
 };
+/** 조회 요청을 시작한 계정·세대. 응답을 병합하기 전에 isSession 으로 다시 확인한다. */
+export type SessionToken = { account: string | null; epoch: number };
 export type PendingMutation = {
   id: string;
   kind: 'save' | 'delete';
   date: string;
   mood: Mood;
   baseUpdatedAt: string | null;
+  /** 서버가 알려준 삭제 시각을 사용자가 확인하고 다시 저장하기로 한 경우에만 설정된다. */
+  baseDeletedAt?: string | null;
   dependsOn?: string;
   status: 'pending' | 'conflict' | 'validation_error';
   sent: boolean;
   error?: string;
   current?: Mood | null;
+  /** 409 응답의 deleted_at(서버에서 삭제된 기록). 충돌 해소 선택의 근거로 보관한다. */
+  deletedAt?: string | null;
 };
 export type AccountData = {
   version: 1;
@@ -57,6 +64,21 @@ export interface DurableStorage {
 export type MutationTransport = (mutation: PendingMutation, account: string) => Promise<Mood | null>;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
+/** 저장 mutation 을 서버 POST 본문으로 바꾼다. base_deleted_at 은 사용자가 삭제를 확인한 경우에만 포함된다. */
+export function savePayload(mutation: PendingMutation) {
+  return {
+    date: mutation.date,
+    emotion: mutation.mood.emotion,
+    note: mutation.mood.note,
+    situation: mutation.mood.situation ?? '',
+    coping_action: mutation.mood.coping_action ?? '',
+    outcome: mutation.mood.outcome ?? '',
+    base_updated_at: mutation.baseUpdatedAt,
+    ...(mutation.baseDeletedAt !== undefined ? { base_deleted_at: mutation.baseDeletedAt } : {}),
+    mutation_id: mutation.id,
+  };
+}
+
 export class OfflineRepository {
   private account: string | null = null;
   private data: AccountData | null = null;
@@ -69,6 +91,8 @@ export class OfflineRepository {
 
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getState = () => this.state;
+  session = (): SessionToken => ({ account: this.account, epoch: this.epoch });
+  isSession = (token: SessionToken) => token.account !== null && token.account === this.account && token.epoch === this.epoch;
   private emit(patch: Partial<SyncState> = {}) {
     const outbox = this.data?.outbox ?? [];
     this.state = {
@@ -114,6 +138,14 @@ export class OfflineRepository {
     this.syncTask = null;
     this.emit({ syncing: false, offline: false, authRequired: false, storageError: null });
   }
+  /** Last persisted user of an account (for restoring a login when the network is down). */
+  readStoredUser(account: string): User | null {
+    try {
+      const raw = this.storage.read(this.key(account));
+      const saved = raw ? JSON.parse(raw) as AccountData : null;
+      return saved?.version === 1 && saved.user?.username === account ? clone(saved.user) : null;
+    } catch { return null; }
+  }
   eraseAccount(account: string) {
     this.storage.remove(this.key(account));
     if (this.account === account) this.deactivate();
@@ -142,7 +174,7 @@ export class OfflineRepository {
     if (latest?.kind === 'delete' && !blocking) return null;
     const mood = latest?.mood ?? this.data.moods[date];
     if (!mood) return null;
-    return clone({ ...mood, sync_status: blocking?.status ?? (latest ? 'pending' : 'synced'), sync_error: blocking?.error, conflict_current: blocking?.current });
+    return clone({ ...mood, sync_status: blocking?.status ?? (latest ? 'pending' : 'synced'), sync_error: blocking?.error, conflict_current: blocking?.current, conflict_deleted_at: blocking?.deletedAt });
   }
   listMoods(filter: { year?: number; month?: number; q?: string; emotion?: string } = {}): LocalMood[] {
     if (!this.data) return [];
@@ -203,7 +235,16 @@ export class OfflineRepository {
     next.outbox = next.outbox.filter(x => x.date !== date);
     if (conflict.current) next.moods[date] = conflict.current;
     else delete next.moods[date];
-    if (choice === 'local') next.outbox.push({ ...latest, id: this.newId(), baseUpdatedAt: conflict.current?.updated_at ?? null, dependsOn: undefined, status: 'pending', sent: false, current: undefined, error: undefined });
+    if (choice === 'local') {
+      // 사용자가 이 기기의 내용을 명시적으로 선택했을 때만, 서버가 알려준 삭제 시각을 확인값으로 보낸다.
+      // 오래된 자동 재전송(baseDeletedAt 없음)은 서버가 계속 차단한다.
+      const { deletedAt, ...rest } = latest;
+      next.outbox.push({
+        ...rest, id: this.newId(), baseUpdatedAt: conflict.current?.updated_at ?? null,
+        ...(conflict.current ? {} : { baseDeletedAt: conflict.deletedAt ?? null }),
+        dependsOn: undefined, status: 'pending', sent: false, current: undefined, error: undefined,
+      });
+    }
     this.commit(next);
     return this.getMood(date);
   }
@@ -243,6 +284,7 @@ export class OfflineRepository {
             entry.status = error.status === 409 ? 'conflict' : 'validation_error';
             entry.error = typeof error.data?.detail === 'string' ? error.data.detail : '서버가 기록을 저장하지 못했어요. 내용을 확인해주세요.';
             entry.current = error.data?.current ?? null;
+            entry.deletedAt = error.data?.deleted_at ?? null;
             this.commit(failed);
           } else { this.emit({ offline: true }); break; }
         }

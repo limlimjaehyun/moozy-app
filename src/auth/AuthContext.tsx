@@ -17,7 +17,8 @@ import * as api from '../api/moozy';
 import { clearTokens, getAccess, resetOnboarded } from '../api/tokenStore';
 import { registerPush, unregisterPush } from '../lib/push';
 import { cancelReminder } from '../lib/notifications';
-import { activateOffline, deactivateOffline } from '../lib/offline';
+import { AppState } from 'react-native';
+import { activateOffline, deactivateOffline, restoreLastAccount, retrySync } from '../lib/offline';
 
 type AuthState = {
   user: api.User | null;
@@ -48,12 +49,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         // 토큰 만료/무효 → 비로그인 상태로 둔다.
-        if (e instanceof AuthError) await clearTokens();
+        if (e instanceof AuthError) {
+          await clearTokens();
+        } else {
+          // 네트워크 실패: 토큰은 유효할 수 있으므로 마지막 계정의 기기 기록으로 로그인 상태를 복원한다.
+          // 토큰이 실제로 만료됐다면 다음 서버 호출에서 AuthError 로 정리된다.
+          const restored = restoreLastAccount();
+          if (restored) setUser(restored);
+        }
       } finally {
         setLoading(false);
       }
     })();
   }, []);
+
+  // 앱이 다시 앞으로 오면 대기 중인 기록을 서버로 보낸다(네트워크 복구 후 재시도).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && user) void retrySync();
+    });
+    return () => sub.remove();
+  }, [user]);
 
   // 로그인 직후 푸시 토큰을 서버에 등록한다.
   //  실패해도 로그인 자체는 성공 처리한다(알림은 부가 기능).

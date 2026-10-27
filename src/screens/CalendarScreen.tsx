@@ -287,6 +287,15 @@ export default function CalendarScreen() {
                       {emotionLabels[selectedMood.emotion] ?? selectedMood.emotion_label}
                     </Text>
                     <Text style={styles.popupNote}>{selectedMood.note}</Text>
+                    {selectedMood.sync_status && selectedMood.sync_status !== 'synced' && (
+                      <Text style={styles.popupSync}>
+                        {selectedMood.sync_status === 'pending'
+                          ? '이 기기에 저장됨 · 서버 전송 대기 중'
+                          : selectedMood.sync_status === 'conflict'
+                            ? '다른 기기와 충돌 · 수정에서 선택 필요'
+                            : '서버가 저장하지 못함 · 수정에서 확인'}
+                      </Text>
+                    )}
                   </View>
                 </View>
                 <View style={styles.popupActions}>
@@ -455,6 +464,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   popupDate: { color: '#1A2B4B', fontSize: 16, fontWeight: '700', marginBottom: 12 },
+  popupSync: { color: '#B5541F', fontSize: 12, marginTop: 6 },
   popupRow: { flexDirection: 'row', alignItems: 'flex-start' },
   popupIcon: { width: 56, height: 56, borderRadius: 28, marginRight: 12 },
   popupEmoji: { fontSize: 40, width: 56, textAlign: 'center', marginRight: 12 },

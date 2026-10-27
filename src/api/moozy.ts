@@ -2,10 +2,15 @@
  * MOOZY 백엔드 API 호출 함수.
  * 엔드포인트는 docs/MOOZY_API_명세.md 와 일치한다.
  */
-import { apiFetch } from './client';
+import { ApiError, AuthError, apiFetch } from './client';
 import { saveTokens } from './tokenStore';
 import type { ReflectionInput } from '../types/reflection';
-import { deleteMoodOffline, getLocalMood, listLocalMoods, saveMoodOffline } from '../lib/offline';
+import { deleteMoodOffline, getLocalMood, offlineReads, saveMoodOffline } from '../lib/offline';
+
+/** 서버 응답이 아닌 실패(네트워크 끊김 등). 인증 실패·4xx/5xx 응답은 여기 해당하지 않는다. */
+function isNetworkFailure(error: unknown): boolean {
+  return !(error instanceof ApiError) && !(error instanceof AuthError);
+}
 
 // ---- 타입 ----
 export type User = {
@@ -267,7 +272,7 @@ export function importMoods(
 }
 
 // ---- 무드 ----
-export function listMoods(
+export async function listMoods(
   year?: number,
   month?: number,
   opts?: { q?: string; emotion?: string },
@@ -278,7 +283,9 @@ export function listMoods(
   if (opts?.q) params.set('q', opts.q);
   if (opts?.emotion) params.set('emotion', opts.emotion);
   const qs = params.toString();
-  return apiFetch<Mood[]>(`/moods/${qs ? `?${qs}` : ''}`);
+  const fetchServer = () => apiFetch<Mood[]>(`/moods/${qs ? `?${qs}` : ''}`);
+  // 세션(계정·세대) 검사·기기 병합·오프라인 대체는 offlineReads 가 맡는다.
+  return offlineReads.listMoods({ year, month, q: opts?.q, emotion: opts?.emotion }, fetchServer, isNetworkFailure);
 }
 
 /** 메모 검색 전용(전체 기간에서 q/emotion 로 찾기). */
@@ -287,7 +294,7 @@ export function searchMoods(opts: { q?: string; emotion?: string }): Promise<Moo
 }
 
 export function getMood(date: string): Promise<Mood> {
-  return apiFetch<Mood>(`/moods/${date}/`);
+  return offlineReads.getMood(date, () => apiFetch<Mood>(`/moods/${date}/`), isNetworkFailure);
 }
 
 export function saveMood(
@@ -332,7 +339,7 @@ export function deleteMood(date: string): Promise<void> {
 
 // ---- 인사이트 ----
 export function getInsights(): Promise<Insight> {
-  return apiFetch<Insight>('/insights/');
+  return offlineReads.getInsights<Insight>(() => apiFetch<Insight>('/insights/'), isNetworkFailure);
 }
 
 export function getSubscription(): Promise<SubscriptionPayload> {
