@@ -2,7 +2,10 @@
  * 로그아웃 서버 토큰 폐기(패치 A) 회귀 검증. 서버는 가짜 fetch 로 모의한다(합성 토큰, 네트워크 없음).
  * 실기기 검증을 대신하지 않는다. 실행: npm test
  */
-import { addPending, createRevoker, flushPending, parsePending, singleFlight, type FetchLike } from '../src/auth/logoutCore';
+import {
+  addPending, createRevoker, flushPending, MAX_ATTEMPTS, newPending, parsePending, peekJwt, prunePending,
+  singleFlight, tokenOwner, type FetchLike, type PendingEntry,
+} from '../src/auth/logoutCore';
 
 declare const require: (name: string) => any;
 declare const process: { exitCode?: number };
@@ -105,26 +108,104 @@ test('기기에 refresh 가 없으면(이미 로그아웃) 서버를 부르지 �
   assert.strictEqual(calls.length, 0);
 });
 
-test('보류 목록 재시도: access 없이 refresh→logout, 폐기된 것은 빠지고 실패한 것만 남는다', async () => {
+// ---- 보류 목록 ----
+const NOW = Date.UTC(2026, 10, 1);
+const b64url = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** 합성 JWT(서명 없음, 테스트 전용). */
+const jwt = (userId: number, expMs: number, tag: string) => `${b64url({ alg: 'HS256' })}.${b64url({ user_id: userId, exp: Math.floor(expMs / 1000), jti: tag })}.sig`;
+const DAY = 24 * 60 * 60 * 1000;
+const entry = (r: string, n = 0): PendingEntry => ({ ...newPending(r, NOW), n });
+
+test('보류 재시도: access 없이 refresh→logout, 폐기·무효는 빠지고 실패만 횟수+1 로 남는다', async () => {
+  const [r1, r2, r3, r3b] = [jwt(1, NOW + DAY, 'r1'), jwt(1, NOW + DAY, 'r2'), jwt(2, NOW + DAY, 'r3'), jwt(2, NOW + 2 * DAY, 'r3b')];
   const { revoker, calls } = make({
     '/auth/refresh/': [
       { status: 200, body: { access: 'A1', refresh: 'R1b' } },
       { status: 401 },
-      { status: 200, body: { access: 'A3', refresh: 'R3b' } },
+      { status: 200, body: { access: 'A3', refresh: r3b } },
     ],
     '/auth/logout/': [{ status: 204 }, 'network'],
   });
-  const remaining = await flushPending(['R1', 'R2', 'R3'], revoker.revoke);
-  assert.deepStrictEqual(remaining, ['R3b']);
-  assert.strictEqual(calls[0].auth, undefined, '보류 재시도는 다른 계정의 access 를 쓰지 않는다');
+  const remaining = await flushPending([entry(r1), entry(r2), entry(r3)], revoker.revoke, { now: NOW });
+  assert.deepStrictEqual(remaining.map((x) => [x.r, x.a, x.n]), [[r3b, '2', 1]], '회전된 새 refresh 를 같은 주인으로 이어간다');
+  assert.ok(calls.every((c) => c.url !== '/auth/logout/' || c.auth === 'Bearer A1' || c.auth === 'Bearer A3'));
+  assert.strictEqual(calls[0].auth, undefined, '보류 재시도는 지금 로그인한 계정의 access 를 쓰지 않는다');
 });
 
-test('보류 목록: 중복 제거, 최대 3개(최근 것 유지), 손상된 값은 빈 목록', async () => {
-  assert.deepStrictEqual(addPending(['a', 'b'], 'a'), ['b', 'a']);
-  assert.deepStrictEqual(['a', 'b', 'c', 'd'].reduce(addPending, [] as string[]), ['b', 'c', 'd']);
-  assert.deepStrictEqual(parsePending('{bad'), []);
-  assert.deepStrictEqual(parsePending(JSON.stringify(['x', 3, '', 'y'])), ['x', 'y']);
-  assert.deepStrictEqual(parsePending(null), []);
+test('계정 격리: 항목에 토큰 주인(user_id)을 표시하고, 지금 기기 세션의 refresh 는 절대 폐기하지 않는다', async () => {
+  const mine = jwt(7, NOW + DAY, 'current');
+  const other = jwt(3, NOW + DAY, 'other');
+  assert.strictEqual(newPending(other, NOW).a, '3');
+  const { revoker, calls } = make({
+    '/auth/refresh/': [{ status: 200, body: { access: 'A3', refresh: 'R3b' } }],
+    '/auth/logout/': [{ status: 204 }],
+  });
+  const remaining = await flushPending([entry(mine), entry(other)], revoker.revoke, { now: NOW, currentRefresh: mine });
+  assert.deepStrictEqual(remaining, []);
+  assert.ok(calls.every((c) => c.body?.refresh !== mine), '현재 세션 refresh 는 서버로 보내지 않는다');
+});
+
+test('다른 계정 로그인 중 재시도: 받은 토큰 쌍을 결과로 내보내지 않는다(세션 오용 방지)', async () => {
+  const other = jwt(3, NOW + DAY, 'other');
+  const { revoker } = make({
+    '/auth/refresh/': [{ status: 200, body: { access: 'A3', refresh: 'R3b' } }],
+    '/auth/logout/': [{ status: 204 }],
+  });
+  const out = await revoker.revoke(other, null);
+  assert.deepStrictEqual(out, { result: 'revoked' });
+  assert.ok(!JSON.stringify(out).includes('A3'), 'access 는 밖으로 나가지 않는다');
+});
+
+test('만료 정리: exp 가 지난 항목은 서버를 부르지 않고 버린다', async () => {
+  const expired = jwt(1, NOW - 1000, 'old');
+  const { revoker, calls } = make({});
+  assert.deepStrictEqual(await flushPending([entry(expired)], revoker.revoke, { now: NOW }), []);
+  assert.strictEqual(calls.length, 0);
+  assert.deepStrictEqual(prunePending([entry(expired), entry(jwt(1, NOW + DAY, 'ok'))], NOW).length, 1);
+});
+
+test('만료 정리: exp 를 읽을 수 없는 토큰은 보류 후 30일이 지나면 버린다', async () => {
+  const opaque = { r: 'opaque', a: '', t: NOW - 31 * DAY, n: 0 };
+  assert.deepStrictEqual(prunePending([opaque], NOW), []);
+  assert.deepStrictEqual(prunePending([{ ...opaque, t: NOW - DAY }], NOW).length, 1);
+});
+
+test('재시도 한도: 실패가 계속되면 MAX_ATTEMPTS 회째에 버린다', async () => {
+  const r = jwt(1, NOW + DAY, 'stuck');
+  let list = [entry(r)];
+  for (let i = 0; i < MAX_ATTEMPTS; i += 1) {
+    const { revoker } = make({ '/auth/refresh/': ['network'] });
+    list = await flushPending(list, revoker.revoke, { now: NOW });
+  }
+  assert.deepStrictEqual(list, []);
+  const { revoker, calls } = make({});
+  await flushPending([entry(r, MAX_ATTEMPTS)], revoker.revoke, { now: NOW });
+  assert.strictEqual(calls.length, 0, '한도에 이른 항목은 다시 부르지 않는다');
+});
+
+test('기기 저장소 값 손상·이전 형식: 깨진 값은 버리고 문자열 배열은 새 형식으로 읽는다', async () => {
+  assert.deepStrictEqual(parsePending('{bad', NOW), []);
+  assert.deepStrictEqual(parsePending(null, NOW), []);
+  assert.deepStrictEqual(parsePending('{"r":"x"}', NOW), []);
+  const legacy = parsePending(JSON.stringify(['x', 3, '', 'y']), NOW);
+  assert.deepStrictEqual(legacy.map((x) => [x.r, x.n]), [['x', 0], ['y', 0]]);
+  const mixed = parsePending(JSON.stringify([{ r: 'a', a: 9, t: 'bad', n: -1 }, { r: '' }, null]), NOW);
+  assert.deepStrictEqual(mixed, [{ r: 'a', a: '', t: NOW, n: 0 }]);
+});
+
+test('보류 목록 크기: 중복 제거, 최대 3개(최근 것 유지), SecureStore 2KB 안쪽', async () => {
+  assert.deepStrictEqual(addPending([entry('a'), entry('b')], entry('a')).map((x) => x.r), ['b', 'a']);
+  const four = ['a', 'b', 'c', 'd'].map((x) => entry(x)).reduce(addPending, [] as PendingEntry[]);
+  assert.deepStrictEqual(four.map((x) => x.r), ['b', 'c', 'd']);
+  // 실제 simplejwt refresh(약 230~300자)와 비슷한 길이 3개
+  const big = [1, 2, 3].map((i) => entry(jwt(i, NOW + DAY, 'x'.repeat(150)))).reduce(addPending, [] as PendingEntry[]);
+  assert.ok(JSON.stringify(big).length < 2048, `size=${JSON.stringify(big).length}`);
+});
+
+test('JWT 읽기 실패에도 던지지 않는다', async () => {
+  assert.strictEqual(peekJwt('not-a-jwt'), null);
+  assert.strictEqual(peekJwt('a.!!!.c'), null);
+  assert.strictEqual(tokenOwner('a.b.c'), '');
 });
 
 test('중복 로그아웃: 동시에 여러 번 눌러도 한 번만 실행, 끝난 뒤에는 다시 실행 가능', async () => {

@@ -95,34 +95,105 @@ export function createRevoker({ apiV1, fetch, timeoutMs = 8000 }: RevokerDeps) {
   return { revoke };
 }
 
-/** 보류 목록(서버 폐기 실패한 refresh)을 다루는 순수 함수. 저장은 호출부(SecureStore)가 한다. */
-export function addPending(list: string[], refresh: string): string[] {
-  const next = list.filter((x) => x !== refresh);
-  next.push(refresh);
+// ---- 보류 목록(서버 폐기에 실패한 refresh). 저장은 호출부(SecureStore)가 한다. ----
+//
+// 안전 규칙
+// - 항목은 토큰 주인(JWT user_id)으로 표시한다. 재시도는 그 refresh 자신으로만 access 를 받아 폐기하고,
+//   지금 로그인한 계정의 access 를 쓰지 않는다(revoke(refresh, null)).
+// - 재시도로 받은 새 토큰 쌍은 기기 세션에 저장하지 않는다(이 모듈은 tokenStore 를 모른다).
+// - 지금 기기 세션의 refresh 와 같은 항목은 절대 폐기하지 않는다(로그인 상태를 스스로 끊지 않게).
+// - refresh 만료 시각이 지났거나 재시도 MAX_ATTEMPTS 회를 넘긴 항목은 버린다.
+
+export type PendingEntry = {
+  r: string; // refresh
+  a: string; // 토큰 주인(user_id), 알 수 없으면 ''
+  t: number; // 처음 보류한 시각(ms)
+  n: number; // 재시도 횟수
+};
+
+export const MAX_ATTEMPTS = 10;
+const FALLBACK_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 서버 REFRESH_TOKEN_LIFETIME 과 같은 30일
+
+/** JWT payload 를 서명 검증 없이 읽는다(만료 시각·주인 표시용일 뿐 신뢰 판단에 쓰지 않는다). */
+export function peekJwt(token: string): { exp?: number; user_id?: unknown } | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+    const value = JSON.parse(atob(b64));
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function tokenOwner(refresh: string): string {
+  const id = peekJwt(refresh)?.user_id;
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : '';
+}
+
+function expiresAt(entry: PendingEntry): number {
+  const exp = peekJwt(entry.r)?.exp;
+  return typeof exp === 'number' ? exp * 1000 : entry.t + FALLBACK_TTL_MS;
+}
+
+export function newPending(refresh: string, now: number): PendingEntry {
+  return { r: refresh, a: tokenOwner(refresh), t: now, n: 0 };
+}
+
+export function addPending(list: PendingEntry[], entry: PendingEntry): PendingEntry[] {
+  const next = list.filter((x) => x.r !== entry.r);
+  next.push(entry);
   return next.slice(-PENDING_LIMIT);
 }
 
-export function parsePending(raw: string | null): string[] {
+/** 만료됐거나 재시도 한도를 넘긴 항목을 뺀다. */
+export function prunePending(list: PendingEntry[], now: number): PendingEntry[] {
+  return list.filter((x) => x.n < MAX_ATTEMPTS && expiresAt(x) > now);
+}
+
+/** 저장된 값을 읽는다. 손상됐거나 형식이 틀린 항목은 버린다. 이전 형식(문자열 배열)도 받는다. */
+export function parsePending(raw: string | null, now: number): PendingEntry[] {
   if (!raw) return [];
   try {
     const value = JSON.parse(raw);
-    return Array.isArray(value) ? value.filter((x) => typeof x === 'string' && x.length > 0) : [];
+    if (!Array.isArray(value)) return [];
+    const list: PendingEntry[] = [];
+    for (const x of value) {
+      if (typeof x === 'string' && x.length > 0) list.push(newPending(x, now));
+      else if (x && typeof x.r === 'string' && x.r.length > 0) {
+        list.push({
+          r: x.r,
+          a: typeof x.a === 'string' ? x.a : tokenOwner(x.r),
+          t: Number.isFinite(x.t) ? x.t : now,
+          n: Number.isInteger(x.n) && x.n >= 0 ? x.n : 0,
+        });
+      }
+    }
+    return list.slice(-PENDING_LIMIT);
   } catch {
     return [];
   }
 }
 
-/** 보류 목록을 다시 시도한다. 폐기됐거나 이미 무효인 것은 빼고, 아직 실패한 것만 남긴다. */
+/**
+ * 보류 목록을 다시 시도한다. 폐기됐거나 이미 무효인 것은 빼고, 실패한 것은 횟수를 올려 남긴다.
+ * currentRefresh(지금 기기 세션)와 같은 항목은 건드리지 않고 목록에서 뺀다.
+ */
 export async function flushPending(
-  list: string[],
+  list: PendingEntry[],
   revoke: (refresh: string, access: null) => Promise<{ result: RevokeResult; retryWith?: string }>,
-): Promise<string[]> {
-  let remaining: string[] = [];
-  for (const refresh of list) {
-    const { result, retryWith } = await revoke(refresh, null);
-    if (result === 'failed') remaining = addPending(remaining, retryWith ?? refresh);
+  opts: { now: number; currentRefresh?: string | null },
+): Promise<PendingEntry[]> {
+  let remaining: PendingEntry[] = [];
+  for (const entry of prunePending(list, opts.now)) {
+    if (opts.currentRefresh && entry.r === opts.currentRefresh) continue;
+    const { result, retryWith } = await revoke(entry.r, null);
+    if (result !== 'failed') continue;
+    // 회전으로 새 refresh 를 받았다면 그것을 같은 주인 항목으로 이어간다.
+    remaining = addPending(remaining, { ...entry, r: retryWith ?? entry.r, n: entry.n + 1 });
   }
-  return remaining;
+  return prunePending(remaining, opts.now);
 }
 
 /**
