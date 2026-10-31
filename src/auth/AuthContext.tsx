@@ -19,6 +19,8 @@ import { registerPush, unregisterPush } from '../lib/push';
 import { cancelReminder } from '../lib/notifications';
 import { AppState } from 'react-native';
 import { activateOffline, deactivateOffline, restoreLastAccount, retrySync } from '../lib/offline';
+import { singleFlight } from './logoutCore';
+import { flushPendingRevocations, revokeCurrentSession } from './serverLogout';
 
 type AuthState = {
   user: api.User | null;
@@ -48,6 +50,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // 앱 시작 시: 저장된 access 가 있으면 사용자 정보를 복원한다.
   useEffect(() => {
+    // 지난 로그아웃 때 네트워크 문제로 서버 폐기에 실패한 토큰을 다시 폐기한다.
+    void flushPendingRevocations();
     (async () => {
       try {
         const access = await getAccess();
@@ -98,7 +102,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     safeActivate(u);
     setUser(u);
     void registerPush();
+    void flushPendingRevocations();
   };
+
+  // 로그아웃 버튼을 여러 번 눌러도(또는 탈퇴 직후 호출이 겹쳐도) 한 번만 실행한다.
+  const [signOutOnce] = useState(() =>
+    singleFlight(async () => {
+      // 토큰을 지우기 전에 해제해야 인증 헤더가 살아 있다.
+      await unregisterPush();
+      await cancelReminder();
+      // 서버에서 refresh 를 폐기한다. 실패해도(네트워크·서버 오류) 기기 로그아웃은 계속하고 나중에 다시 폐기한다.
+      await revokeCurrentSession();
+      await clearTokens();
+      await resetOnboarded(); // 로그아웃하면 온보딩을 다시 보여준다
+      deactivateOffline();
+      setUser(null);
+    }),
+  );
 
   const value = useMemo<AuthState>(
     () => ({
@@ -120,15 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const u = await api.loginWithKakaoCode(code, redirectUri);
         await afterSignIn(u);
       },
-      signOut: async () => {
-        // 토큰을 지우기 전에 해제해야 인증 헤더가 살아 있다.
-        await unregisterPush();
-        await cancelReminder();
-        await clearTokens();
-        await resetOnboarded(); // 로그아웃하면 온보딩을 다시 보여준다
-        deactivateOffline();
-        setUser(null);
-      },
+      signOut: signOutOnce,
       refreshUser: async () => {
         const me = await api.getMe();
         setUser(me);
