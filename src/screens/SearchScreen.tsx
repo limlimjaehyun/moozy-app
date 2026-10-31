@@ -2,7 +2,7 @@
  * 무드 검색 화면 — 메모 텍스트(q) + 감정(emotion) 필터로 전체 기록에서 찾는다.
  * 결과를 탭하면 해당 날짜 수정 화면으로 이동.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -32,6 +32,7 @@ export default function SearchScreen({ onBack }: { onBack: () => void }) {
   const [emotion, setEmotion] = useState<string | null>(null);
   const [results, setResults] = useState<api.Mood[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const searchSeq = useRef(0);
 
   const runSearch = async (nextEmotion?: string | null) => {
     const em = nextEmotion !== undefined ? nextEmotion : emotion;
@@ -40,14 +41,17 @@ export default function SearchScreen({ onBack }: { onBack: () => void }) {
       return;
     }
     setLoading(true);
+    const seq = ++searchSeq.current;   // 늦게 도착한 이전 검색 결과가 덮어쓰지 않게
     try {
       const r = await api.searchMoods({
         q: q.trim() || undefined,
         emotion: em || undefined,
       });
-      setResults(r);
+      if (seq === searchSeq.current) setResults(r);
+    } catch {
+      if (seq === searchSeq.current) setResults([]);
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
   };
 

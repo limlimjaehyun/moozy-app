@@ -51,19 +51,23 @@ export default function CalendarScreen() {
   const displayName = user?.nickname || user?.username || '○○○';
 
   useEffect(() => {
+    // 달을 빠르게 넘길 때 늦게 도착한 이전 달 응답이 화면을 덮어쓰지 않게 한다.
+    let alive = true;
     setLoading(true);
     setError(false);
     api
       .listMoods(year, month)
       .then((moods) => {
+        if (!alive) return;
         const map: Record<string, api.Mood> = {};
         moods.forEach((m) => {
           map[m.date] = m;
         });
         setMoodMap(map);
       })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      .catch(() => { if (alive) setError(true); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, [year, month]);
 
   // 월요일 시작 기준 앞 빈칸 계산 (JS getDay: 0=일).

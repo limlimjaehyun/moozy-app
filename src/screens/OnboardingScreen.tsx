@@ -39,6 +39,8 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
   const next = () => {
     if (page < 2) {
       scrollRef.current?.scrollTo({ x: (page + 1) * width, animated: true });
+      // 웹(react-native-web)은 스크롤 끝 이벤트를 보내지 않아 페이지가 멈췄다. 직접 갱신한다.
+      setPage(page + 1);
     } else {
       onDone();
     }

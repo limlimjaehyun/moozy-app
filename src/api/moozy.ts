@@ -257,8 +257,17 @@ export type ImportResult = {
   conflict: 'skip' | 'replace';
 };
 
+export type ImportMoodItem = {
+  date: string;
+  emotion: string;
+  note?: string;
+  situation?: string;
+  coping_action?: string;
+  outcome?: string;
+};
+
 export function importMoods(
-  moods: Array<{ date: string; emotion: string; note?: string }>,
+  moods: ImportMoodItem[],
   options: { conflict?: 'skip' | 'replace'; dryRun?: boolean } = {},
 ): Promise<ImportResult> {
   return apiFetch<ImportResult>('/import/', {
@@ -305,8 +314,11 @@ export function saveMood(
   options?: { baseUpdatedAt?: string | null; mutationId?: string },
 ): Promise<Mood> {
   const local = date ? getLocalMood(date) : null;
+  // 기기 시간대 기준 오늘(toISOString 은 UTC 라 한국 00~09시에 어제 날짜가 된다).
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const draft: Mood = {
-    date: date ?? new Date().toISOString().slice(0, 10),
+    date: date ?? today,
     emotion,
     emotion_label: emotion,
     note,
@@ -320,7 +332,11 @@ export function saveMood(
   } catch {
     return apiFetch<Mood>('/moods/', {
       method: 'POST',
-      body: { emotion, note, ...(date ? { date } : {}), ...reflection,
+      body: { emotion, note, ...(date ? { date } : {}),
+        // 화면 상태 객체가 통째로 넘어와도 서버에는 맥락 3필드만 보낸다.
+        situation: reflection?.situation ?? '',
+        coping_action: reflection?.coping_action ?? '',
+        outcome: reflection?.outcome ?? '',
         ...(options?.baseUpdatedAt !== undefined ? { base_updated_at: options.baseUpdatedAt } : {}),
         ...(options?.mutationId ? { mutation_id: options.mutationId } : {}) },
     });

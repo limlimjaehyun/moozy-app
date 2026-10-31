@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../api/client';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
+import { eraseOfflineAccount } from '../lib/offline';
 import { colors, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 import { useMemo } from 'react';
@@ -79,6 +80,11 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
     setBusy(true);
     try {
       await api.deleteAccount(pw || undefined);
+      // 서버에서 계정이 지워졌으면 이 기기에 남은 일기·임시저장·대기 작업도 지운다.
+      // (남겨두면 같은 이메일로 다시 가입했을 때 예전 기록이 새 계정에 올라간다.)
+      if (user?.username) {
+        try { eraseOfflineAccount(user.username); } catch { /* 기기 저장소 오류는 탈퇴를 막지 않는다 */ }
+      }
       Alert.alert('탈퇴 완료', '그동안 이용해주셔서 감사해요.');
       await signOut();
     } catch (e) {

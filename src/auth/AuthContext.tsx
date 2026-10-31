@@ -12,7 +12,7 @@ import React, {
   useState,
 } from 'react';
 
-import { AuthError } from '../api/client';
+import { AuthError, setAuthLostHandler } from '../api/client';
 import * as api from '../api/moozy';
 import { clearTokens, getAccess, resetOnboarded } from '../api/tokenStore';
 import { registerPush, unregisterPush } from '../lib/push';
@@ -33,6 +33,15 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+/** 기기 저장소가 손상·가득 차도 로그인은 막지 않는다(저장 오류는 화면에서 따로 안내). */
+function safeActivate(u: api.User): void {
+  try {
+    activateOffline(u);
+  } catch {
+    // activate 가 실패하면 오프라인 저장 없이 서버 직접 호출로 동작한다.
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<api.User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,7 +54,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (access) {
           const me = await api.getMe();
           setUser(me);
-          activateOffline(me);
+          safeActivate(me);
+          // 저장된 세션으로 시작해도 푸시 토큰을 다시 등록한다(토큰이 바뀌었을 수 있다).
+          void registerPush();
         }
       } catch (e) {
         // 토큰 만료/무효 → 비로그인 상태로 둔다.
@@ -63,6 +74,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
+  // 세션이 끝나면(리프레시 거절) 로그인 화면으로 돌려보낸다.
+  // 기기에 보관된 이 계정의 기록·대기 작업은 지우지 않는다(다시 로그인하면 이어서 전송).
+  useEffect(() => {
+    setAuthLostHandler(() => {
+      deactivateOffline();
+      setUser(null);
+    });
+    return () => setAuthLostHandler(null);
+  }, []);
+
   // 앱이 다시 앞으로 오면 대기 중인 기록을 서버로 보낸다(네트워크 복구 후 재시도).
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -74,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 로그인 직후 푸시 토큰을 서버에 등록한다.
   //  실패해도 로그인 자체는 성공 처리한다(알림은 부가 기능).
   const afterSignIn = async (u: api.User) => {
-    activateOffline(u);
+    safeActivate(u);
     setUser(u);
     void registerPush();
   };

@@ -10,7 +10,8 @@ export function localDate(): string {
 export function entryDraft(props: EntryRouteFields & { emotion?: string }): MoodDraft {
   const date = props.date ?? localDate();
   const draft = readDraft(date);
-  if (draft) return draft;
+  // 임시저장본이 있어도 방금 고른 감정은 반영한다(예전엔 이전 감정으로 저장됐다).
+  if (draft) return props.emotion ? { ...draft, emotion: props.emotion } : draft;
   const cached = getLocalMood(date);
   return {
     date,

@@ -207,12 +207,31 @@ export class OfflineRepository {
   }
   readInsights<T>(): T | null { return clone((this.data?.insights as T) ?? null); }
   cacheInsights(value: unknown) { const next = this.snapshot(); next.insights = value; this.commit(next); }
-  enqueue(mood: Mood, kind: 'save' | 'delete' = 'save', baseUpdatedAt?: string | null): LocalMood {
+  enqueue(mood: Mood, kind: 'save' | 'delete' = 'save', baseUpdatedAt?: string | null): LocalMood | null {
     const next = this.snapshot();
+    const forDate = next.outbox.filter(x => x.date === mood.date);
+    // 서버에 한 번도 보내지 않은 기록을 지우는 경우: 서버에 보낼 것이 없다.
+    // (예전에는 삭제 요청만 남아 서버가 409로 거절하고, 그 날짜가 영구 충돌 상태로 굳었다.)
+    if (kind === 'delete' && !next.moods[mood.date] && !forDate.some(x => x.sent)) {
+      next.outbox = next.outbox.filter(x => x.date !== mood.date);
+      delete next.drafts[mood.date];
+      this.commit(next);
+      return null;
+    }
+    // 서버가 거절한(validation_error) 변경 뒤에 새 변경이 오면 거절된 것을 대체한다.
+    // 그대로 두면 새 변경이 거절된 항목에 묶여 영원히 전송되지 않는다.
+    const rejected = forDate.find(x => x.status === 'validation_error');
+    if (rejected) {
+      next.outbox = next.outbox.filter(x => x.id !== rejected.id);
+      next.outbox.forEach(x => { if (x.dependsOn === rejected.id) x.dependsOn = rejected.dependsOn; });
+    }
     const previous = next.outbox.filter(x => x.date === mood.date).at(-1);
     const mutation: PendingMutation = {
       id: this.newId(), kind, date: mood.date, mood,
-      baseUpdatedAt: baseUpdatedAt !== undefined ? baseUpdatedAt : next.moods[mood.date]?.updated_at ?? null,
+      baseUpdatedAt: rejected && !previous
+        ? rejected.baseUpdatedAt
+        : baseUpdatedAt !== undefined ? baseUpdatedAt : next.moods[mood.date]?.updated_at ?? null,
+      ...(rejected && !previous && rejected.baseDeletedAt !== undefined ? { baseDeletedAt: rejected.baseDeletedAt } : {}),
       dependsOn: previous?.id, status: 'pending', sent: false,
     };
     // Never mutate a previously sent payload: its response may have been lost after a server commit.
@@ -225,6 +244,14 @@ export class OfflineRepository {
     if (kind === 'save') delete next.drafts[mood.date];
     this.commit(next); // The only successful save acknowledgement is after durable persistence.
     return this.getMood(mood.date) ?? { ...mood, sync_status: 'pending' };
+  }
+  /** 이 날짜의 기기 변경(대기·충돌·거절)을 모두 버리고 서버 상태를 따른다. */
+  discardLocalChanges(date: string): LocalMood | null {
+    const next = this.snapshot();
+    next.outbox = next.outbox.filter(x => x.date !== date || x.sent && x.status === 'pending');
+    delete next.drafts[date];
+    this.commit(next);
+    return this.getMood(date);
   }
   resolveConflict(date: string, choice: 'local' | 'server'): LocalMood | null {
     const next = this.snapshot();
@@ -278,6 +305,20 @@ export class OfflineRepository {
         } catch (error: any) {
           if (!stillActive()) return;
           if (error?.name === 'AuthError') { this.requireAuth(); break; }
+          // 지우려던 기록이 서버에 이미 없으면(404, 또는 409 + current 없음) 목적을 이룬 것이다.
+          const alreadyGone = mutation.kind === 'delete' && (
+            error?.status === 404 || (error?.status === 409 && !error?.data?.current)
+          );
+          if (alreadyGone) {
+            const done = this.snapshot();
+            delete done.moods[mutation.date];
+            done.outbox = done.outbox.filter(x => x.id !== mutation.id);
+            done.outbox.forEach(x => {
+              if (x.dependsOn === mutation.id) { x.dependsOn = undefined; x.baseUpdatedAt = null; }
+            });
+            this.commit(done);
+            continue;
+          }
           if (error?.status === 409 || (error?.status >= 400 && error?.status < 500 && error.status !== 408 && error.status !== 429)) {
             const failed = this.snapshot();
             const entry = failed.outbox.find(x => x.id === mutation.id)!;

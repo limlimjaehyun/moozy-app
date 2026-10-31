@@ -19,7 +19,7 @@ export default function ImportDataScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const [raw, setRaw] = useState('');
   const [conflict, setConflict] = useState<'skip' | 'replace'>('skip');
-  const [parsed, setParsed] = useState<Array<{ date: string; emotion: string; note?: string }> | null>(null);
+  const [parsed, setParsed] = useState<api.ImportMoodItem[] | null>(null);
   const [result, setResult] = useState<api.ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -28,10 +28,14 @@ export default function ImportDataScreen({ onBack }: { onBack: () => void }) {
       const value = JSON.parse(raw);
       const moods = Array.isArray(value) ? value : value?.moods;
       if (!Array.isArray(moods) || moods.length === 0) throw new Error('moods 배열이 없어요.');
-      const normalized = moods.map((m) => ({
+      // 상황/행동/결과도 함께 복원한다(빠뜨리면 '덮어쓰기'에서 기존 값까지 지워진다).
+      const normalized: api.ImportMoodItem[] = moods.map((m) => ({
         date: String(m.date ?? ''),
         emotion: String(m.emotion ?? ''),
         note: String(m.note ?? ''),
+        situation: String(m.situation ?? ''),
+        coping_action: String(m.coping_action ?? ''),
+        outcome: String(m.outcome ?? ''),
       }));
       setParsed(normalized);
       setBusy(true);

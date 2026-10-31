@@ -56,7 +56,9 @@ export default function HomeScreen() {
     setError(false);
     (async () => {
       try {
-        const moods = await api.listMoods();
+        // 오늘 기록만 필요하므로 이번 달만 받는다(예전엔 매번 전체 기록을 내려받았다).
+        const now = new Date();
+        const moods = await api.listMoods(now.getFullYear(), now.getMonth() + 1);
         if (!alive) return;
         const today = todayISO();
         setTodayMood(moods.find((m) => m.date === today) ?? null);

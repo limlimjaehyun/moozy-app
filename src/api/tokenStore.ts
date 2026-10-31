@@ -54,6 +54,11 @@ export async function saveAccess(access: string): Promise<void> {
   await setItemImpl(ACCESS_KEY, access);
 }
 
+/** 서버가 리프레시 토큰을 새로 발급(회전)한 경우 저장한다. */
+export async function saveRefresh(refresh: string): Promise<void> {
+  await setItemImpl(REFRESH_KEY, refresh);
+}
+
 export async function clearTokens(): Promise<void> {
   await deleteItem(ACCESS_KEY);
   await deleteItem(REFRESH_KEY);

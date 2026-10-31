@@ -24,7 +24,7 @@ import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { EntryRouteFields, useNav } from '../nav/Navigator';
 import { entryDraft } from '../lib/entryDraft';
-import { clearDraft, getLocalMood, persistDraft, resolveMoodConflict, subscribeOffline } from '../lib/offline';
+import { clearDraft, discardLocalChanges, getLocalMood, persistDraft, resolveMoodConflict, subscribeOffline } from '../lib/offline';
 import type { MoodDraft } from '../lib/offline';
 import { Outcome, outcomeLabels } from '../types/reflection';
 import { colors, emotionLabels, ThemePalette } from '../theme';
@@ -205,6 +205,19 @@ export default function WriteNoteScreen(props: EntryRouteFields & { emotion: str
               : '서버에서는 이 기록이 삭제됐어요.'}</Text>
             <TouchableOpacity onPress={() => resolve('local')} disabled={busy} style={styles.conflictButton}><Text style={styles.outcomeText}>이 기기의 내용으로 저장</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => resolve('server')} disabled={busy} style={styles.conflictButton}><Text style={styles.outcomeText}>서버 내용 사용 · 이 기기 변경 버리기</Text></TouchableOpacity>
+          </View>
+        )}
+        {localMood?.sync_status === 'validation_error' && (
+          <View style={styles.conflictBox}>
+            <Text style={styles.fieldTitle}>서버가 이 기록을 저장하지 못했어요</Text>
+            <Text style={styles.help}>{localMood.sync_error ?? '내용을 고쳐 다시 저장하거나, 이 기기의 변경을 버릴 수 있어요.'}</Text>
+            <TouchableOpacity
+              onPress={() => { discardLocalChanges(date); goHome(); }}
+              disabled={busy}
+              style={styles.conflictButton}
+            >
+              <Text style={styles.outcomeText}>이 기기 변경 버리기 · 서버 내용 사용</Text>
+            </TouchableOpacity>
           </View>
         )}
         {!!saveError && <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>}

@@ -73,13 +73,17 @@ export function saveMoodOffline(
 ): LocalMood {
   const result = repository.enqueue(mood, 'save', baseUpdatedAt);
   void retrySync();
-  return result;
+  return result ?? { ...mood, sync_status: 'pending' };
 }
 
-export function deleteMoodOffline(date: string): LocalMood | null {
+/** 삭제를 대기열에 넣는다. 반환: true=기기에서 처리됨(대기 중이거나 보낼 필요 없음), false=기기에 없음. */
+export function deleteMoodOffline(date: string): boolean {
   const current = repository.getMood(date);
-  if (!current) return null;
-  const result = repository.enqueue(current, 'delete', current.updated_at);
+  if (!current) return false;
+  repository.enqueue(current, 'delete', current.updated_at);
   void retrySync();
-  return result;
+  return true;
+}
+export function discardLocalChanges(date: string): LocalMood | null {
+  return repository.discardLocalChanges(date);
 }
