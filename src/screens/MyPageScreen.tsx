@@ -6,7 +6,6 @@
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   StyleSheet,
   Text,
   TextInput,
@@ -18,8 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../api/client';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
+import { confirmAction, notify } from '../lib/dialog';
+import { openDocument } from '../lib/openDocument';
 import { useNav } from '../nav/Navigator';
 import { colors, ThemePalette } from '../theme';
+
+// 서버 규칙(NicknameUpdateSerializer): 앞뒤 공백 제거 후 1~30자.
+const MAX_NICKNAME = 30;
 import { useThemedColors } from '../theme/ThemeContext';
 
 export default function MyPageScreen() {
@@ -32,15 +36,22 @@ export default function MyPageScreen() {
   const [editing, setEditing] = useState(false);
   const [nickname, setNickname] = useState(user?.nickname ?? '');
   const [busy, setBusy] = useState(false);
+  const [nicknameError, setNicknameError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const displayName = user?.nickname || user?.username || '○○○';
 
   const onSaveNickname = async () => {
     const name = nickname.trim();
     if (!name) {
-      Alert.alert('닉네임을 입력해주세요.');
+      setNicknameError('닉네임을 입력해주세요. 공백만으로는 만들 수 없어요.');
       return;
     }
+    if ([...name].length > MAX_NICKNAME) {
+      setNicknameError(`닉네임은 ${MAX_NICKNAME}자까지 쓸 수 있어요. 지금 ${[...name].length}자예요.`);
+      return;
+    }
+    setNicknameError('');
     setBusy(true);
     try {
       await api.updateNickname(name);
@@ -48,24 +59,37 @@ export default function MyPageScreen() {
       setEditing(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        Alert.alert('이미 사용 중인 닉네임이에요.');
+        setNicknameError('이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해주세요.');
+      } else if (e instanceof ApiError && Array.isArray(e.data?.nickname)) {
+        setNicknameError(String(e.data.nickname[0]));
       } else {
-        Alert.alert('변경에 실패했어요', '잠시 후 다시 시도해주세요.');
+        setNicknameError('변경에 실패했어요. 잠시 후 다시 시도해주세요.');
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const onLogout = () => {
-    Alert.alert('로그아웃 할까요?', '', [
-      { text: '취소', style: 'cancel' },
-      { text: '로그아웃', style: 'destructive', onPress: () => signOut() },
-    ]);
+  const onLogout = async () => {
+    const ok = await confirmAction({
+      title: '로그아웃 할까요?',
+      message: '아직 서버로 보내지 못한 기록은 이 기기에 남아 있다가 같은 계정으로 다시 로그인하면 이어서 보내요.',
+      confirmText: '로그아웃',
+      destructive: true,
+    });
+    if (!ok) return;
+    setLoggingOut(true);
+    try {
+      await signOut(); // 성공하면 로그인 화면으로 바뀌어 이 화면은 사라진다.
+    } catch {
+      setLoggingOut(false);
+      notify('로그아웃하지 못했어요', '기기 저장소에 접근하지 못했어요. 앱을 다시 열고 시도해주세요.');
+    }
   };
 
   const MenuItem = ({ label, onPress }: { label: string; onPress: () => void }) => (
-    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}
+      accessibilityRole="button" accessibilityLabel={label}>
       <Text style={styles.menuText}>{label}</Text>
       <Text style={styles.menuArrow}>›</Text>
     </TouchableOpacity>
@@ -73,39 +97,47 @@ export default function MyPageScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 15 }]}>
-      <Text style={styles.title}>마이페이지</Text>
+      <Text style={styles.title} accessibilityRole="header">마이페이지</Text>
 
       {/* 이름 + 우상단 로그아웃 */}
       <View style={styles.nameRow}>
         <Text style={styles.userName}>{displayName} 님</Text>
-        <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.85}>
-          <Text style={styles.logoutText}>로그아웃</Text>
+        <TouchableOpacity style={[styles.logoutBtn, loggingOut && styles.dim]} onPress={onLogout} activeOpacity={0.85}
+          disabled={loggingOut} accessibilityRole="button" accessibilityLabel="로그아웃"
+          accessibilityState={{ busy: loggingOut, disabled: loggingOut }}>
+          {loggingOut ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.logoutText}>로그아웃</Text>}
         </TouchableOpacity>
       </View>
 
       {/* 닉네임 인라인 편집 */}
       {editing && (
-        <View style={styles.editRow}>
-          <TextInput
-            style={styles.input}
-            value={nickname}
-            onChangeText={setNickname}
-            autoFocus
-            maxLength={30}
-            placeholder="새 닉네임"
-            placeholderTextColor={p.textSecondary}
-          />
-          <TouchableOpacity style={styles.saveBtn} onPress={onSaveNickname} disabled={busy}>
-            {busy ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Text style={styles.saveBtnText}>저장</Text>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditing(false)}>
-            <Text style={styles.cancelText}>취소</Text>
-          </TouchableOpacity>
-        </View>
+        <>
+          <View style={styles.editRow}>
+            <TextInput
+              style={styles.input}
+              value={nickname}
+              onChangeText={(v) => { setNickname(v); if (nicknameError) setNicknameError(''); }}
+              onSubmitEditing={onSaveNickname}
+              autoFocus
+              placeholder="새 닉네임"
+              placeholderTextColor={p.textSecondary}
+              accessibilityLabel={`새 닉네임 (${MAX_NICKNAME}자까지)`}
+            />
+            <TouchableOpacity style={styles.saveBtn} onPress={onSaveNickname} disabled={busy}
+              accessibilityRole="button" accessibilityLabel="닉네임 저장">
+              {busy ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Text style={styles.saveBtnText}>저장</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.cancelBtn} onPress={() => { setEditing(false); setNicknameError(''); }}
+              accessibilityRole="button" accessibilityLabel="닉네임 변경 취소">
+              <Text style={styles.cancelText}>취소</Text>
+            </TouchableOpacity>
+          </View>
+          {!!nicknameError && <Text style={styles.fieldError} accessibilityRole="alert">{nicknameError}</Text>}
+        </>
       )}
 
       {/* 메뉴 리스트 */}
@@ -124,14 +156,8 @@ export default function MyPageScreen() {
         />
         <MenuItem label="설정 (알림·테마·백업)" onPress={() => navigate({ name: 'settings' })} />
         <MenuItem label="계정 관리 (비밀번호·탈퇴)" onPress={() => navigate({ name: 'account' })} />
-        <MenuItem
-          label="개인정보 처리방침"
-          onPress={() => Alert.alert('개인정보 처리방침', '준비 중입니다.')}
-        />
-        <MenuItem
-          label="서비스 이용약관"
-          onPress={() => Alert.alert('서비스 이용약관', '준비 중입니다.')}
-        />
+        <MenuItem label="개인정보 처리방침" onPress={() => void openDocument('privacy')} />
+        <MenuItem label="서비스 이용약관" onPress={() => void openDocument('terms')} />
       </View>
     </View>
   );
@@ -150,6 +176,8 @@ const makeStyles = (p: ThemePalette) =>
       paddingVertical: 5,
     },
     logoutText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    dim: { opacity: 0.6 },
+    fieldError: { color: p.isDark ? '#FF9A8F' : '#B32C28', fontSize: 13, lineHeight: 20, marginTop: 8 },
     editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
     input: {
       flex: 1,

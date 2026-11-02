@@ -19,7 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { emotionImages, ui } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
-import { bgGradient, colors, emotionColor, emotionLabels } from '../theme';
+import { bgGradient, colors, emotionColor, emotionName } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 const trendText: Record<string, string> = {
@@ -92,7 +92,7 @@ function MonthChart({ counts }: { counts: Record<string, number> }) {
           .sort((a, b) => b[1] - a[1])
           .map(([emotion, count]) => (
             <View key={emotion} style={styles.chartRow}>
-              <Text style={styles.chartLabel}>{emotionLabels[emotion] ?? emotion}</Text>
+              <Text style={styles.chartLabel}>{emotionName(emotion)}</Text>
               <View style={styles.chartBarTrack}>
                 <View
                   style={[
@@ -114,7 +114,7 @@ function MonthChart({ counts }: { counts: Record<string, number> }) {
 
 // 요일별 긍정 비율 패턴 — "무슨 요일이 좋은 편인지" 를 세로 막대로.
 const WD_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
-function WeekdayChart({ data }: { data: api.WeekdayStat[] }) {
+function WeekdayChart({ data, periodLabel }: { data: api.WeekdayStat[]; periodLabel: string }) {
   const hasAny = data.some((d) => d.count > 0);
   if (!hasAny) return null;
 
@@ -124,6 +124,7 @@ function WeekdayChart({ data }: { data: api.WeekdayStat[] }) {
         <Text style={styles.badge}>요일</Text>
         <Text style={styles.cardSubtext}>요일별 긍정 기분 비율</Text>
       </View>
+      <Text style={styles.basisText}>{periodLabel} 기록 기준 · 그 요일 기록 중 기쁨·신남의 비율</Text>
       <View style={styles.wdRow}>
         {data.map((d) => {
           const r = d.ratio; // null=기록없음
@@ -240,9 +241,16 @@ export default function InsightScreen() {
             </View>
             <View style={styles.patternList}>
               {stats!.month_positive_ratio != null && (
-                <Text style={styles.patternLine}>
-                  이번 달 긍정 비율 {stats!.month_positive_ratio}%
-                </Text>
+                <>
+                  <Text style={styles.patternLine}>
+                    이번 달 긍정 비율 {stats!.month_positive_ratio}%
+                  </Text>
+                  <Text style={styles.basisText}>
+                    {stats!.analysis_days ? `이번 달 중 최근 ${stats!.analysis_days}일 안의 기록` : '이번 달 1일부터 오늘까지의 기록'}
+                    {stats!.month_record_count != null ? ` ${stats!.month_record_count}건` : ''} 중 기쁨·신남의 비율이에요.
+                    {' '}평온·보통{stats!.month_neutral_count != null ? `(${stats!.month_neutral_count}건)` : ''}은 중립으로 세어 긍정·부정 어느 쪽에도 넣지 않아요.
+                  </Text>
+                </>
               )}
               {stats!.trend && trendText[stats!.trend] && (
                 <Text style={styles.patternLine}>{trendText[stats!.trend]}</Text>
@@ -259,7 +267,10 @@ export default function InsightScreen() {
 
         {/* 요일별 긍정 패턴 차트 */}
         {insight!.stats.weekday_pattern && (
-          <WeekdayChart data={insight!.stats.weekday_pattern} />
+          <WeekdayChart
+            data={insight!.stats.weekday_pattern}
+            periodLabel={insight!.stats.analysis_days ? `최근 ${insight!.stats.analysis_days}일` : '전체 기간'}
+          />
         )}
 
         {/* 번아웃 보조 힌트 (message 있을 때만, 확언 아님) */}
@@ -293,6 +304,11 @@ export default function InsightScreen() {
                 '아직 통계를 낼 만큼의 기록이 없어요. 조금만 더 기록해볼까요?'}
             </Text>
           </View>
+          {!!insight?.summary_message && (
+            <Text style={styles.basisText}>
+              근거: {insight.stats.analysis_days ? `최근 ${insight.stats.analysis_days}일` : '전체 기간'} 기록 {insight.stats.record_count}건
+            </Text>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -416,6 +432,7 @@ const styles = StyleSheet.create({
   wdLabel: { color: colors.textLight, fontSize: 12, fontWeight: '600', marginTop: 2 },
   patternList: { marginTop: 12, gap: 8 },
   // 웹 .stat-line: 좌측정렬
+  basisText: { color: colors.textLight, opacity: 0.85, fontSize: 12, lineHeight: 18, marginTop: 6 },
   patternLine: {
     color: colors.textLight,
     fontSize: 14,

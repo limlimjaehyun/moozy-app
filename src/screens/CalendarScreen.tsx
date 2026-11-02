@@ -7,7 +7,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   StyleSheet,
@@ -15,6 +14,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { confirmAction, notify } from '../lib/dialog';
+import { isFutureDate } from '../lib/entryRules';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -22,7 +23,7 @@ import { emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels } from '../theme';
+import { colors, emotionName } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일: 월요일 시작 Mo Tu We Th Fr Sa Su
@@ -124,24 +125,18 @@ export default function CalendarScreen() {
 
   const selectedMood = selected ? moodMap[selected] : undefined;
 
-  const onDeleteSelected = () => {
+  const onDeleteSelected = async () => {
     if (!selected) return;
-    Alert.alert('기록 삭제', '이 날의 무드 기록을 삭제할까요?', [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteMood(selected);
-            setSelected(null);
-            reload();
-          } catch {
-            Alert.alert('삭제 실패', '잠시 후 다시 시도해주세요.');
-          }
-        },
-      },
-    ]);
+    const target = selected;
+    const ok = await confirmAction({ title: '기록 삭제', message: '이 날의 무드 기록을 삭제할까요?', confirmText: '삭제', destructive: true });
+    if (!ok) return;
+    try {
+      await api.deleteMood(target);
+      setSelected(null);
+      reload();
+    } catch {
+      notify('삭제 실패', '잠시 후 다시 시도해주세요.');
+    }
   };
 
   return (
@@ -165,7 +160,7 @@ export default function CalendarScreen() {
             onPress={() => setSelected(ymd(year, month, emptyPastDays[0]))}
           >
             <Text style={styles.emptyBannerText}>
-              이번 달, 아직 담지 못한 하루가 {emptyCount}일 있어요 🌙
+              {year === now.getFullYear() && month === now.getMonth() + 1 ? '이번 달' : `${year}년 ${month}월`}, 아직 담지 못한 하루가 {emptyCount}일 있어요 🌙
             </Text>
           </TouchableOpacity>
         )}
@@ -288,7 +283,7 @@ export default function CalendarScreen() {
                   )}
                   <View style={styles.popupNoteBox}>
                     <Text style={styles.popupEmotion}>
-                      {emotionLabels[selectedMood.emotion] ?? selectedMood.emotion_label}
+                      {emotionName(selectedMood.emotion, selectedMood.emotion_label)}
                     </Text>
                     <Text style={styles.popupNote}>{selectedMood.note}</Text>
                     {selectedMood.sync_status && selectedMood.sync_status !== 'synced' && (
@@ -330,17 +325,25 @@ export default function CalendarScreen() {
               </>
             ) : (
               <>
-                <Text style={styles.popupEmpty}>작성된 기록이 없어요.</Text>
-                <TouchableOpacity
-                  style={[styles.popupBtn, styles.popupBtnPrimary, { marginTop: 4 }]}
-                  onPress={() => {
-                    const d = selected!;
-                    setSelected(null);
-                    navigate({ name: 'selectEmotion', date: d });
-                  }}
-                >
-                  <Text style={styles.popupBtnPrimaryText}>일기 작성하기</Text>
-                </TouchableOpacity>
+                {selected && isFutureDate(selected) ? (
+                  // 서버 정책과 같이 미래 날짜는 기록할 수 없다. 작성 진입 자체를 막고 이유를 보여준다.
+                  <Text style={styles.popupEmpty}>아직 오지 않은 날이에요. 오늘이나 지난 날짜에 기록할 수 있어요.</Text>
+                ) : (
+                  <>
+                    <Text style={styles.popupEmpty}>작성된 기록이 없어요.</Text>
+                    <TouchableOpacity
+                      style={[styles.popupBtn, styles.popupBtnPrimary, { marginTop: 4 }]}
+                      onPress={() => {
+                        const d = selected!;
+                        setSelected(null);
+                        navigate({ name: 'selectEmotion', date: d });
+                      }}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.popupBtnPrimaryText}>일기 작성하기</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </>
             )}
           </TouchableOpacity>

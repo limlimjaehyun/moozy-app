@@ -5,7 +5,6 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { confirmAction, notify } from '../lib/dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '../api/client';
@@ -38,42 +38,41 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
 
   const onChangePw = async () => {
     if (newPw.length < 8) {
-      Alert.alert('비밀번호는 8자 이상이어야 해요.');
+      notify('비밀번호는 8자 이상이어야 해요.');
       return;
     }
     if (newPw !== newPw2) {
-      Alert.alert('새 비밀번호가 일치하지 않아요.');
+      notify('새 비밀번호가 일치하지 않아요.');
       return;
     }
     setBusy(true);
     try {
       await api.changePassword(curPw, newPw);
-      Alert.alert('완료', '비밀번호가 변경되었어요.');
+      notify('완료', '비밀번호가 변경되었어요.');
       setCurPw('');
       setNewPw('');
       setNewPw2('');
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) {
-        Alert.alert('변경 실패', '현재 비밀번호가 올바르지 않아요.');
+        notify('변경 실패', '현재 비밀번호가 올바르지 않아요.');
       } else {
-        Alert.alert('변경 실패', '잠시 후 다시 시도해주세요.');
+        notify('변경 실패', '잠시 후 다시 시도해주세요.');
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const onDelete = () => {
+  const onDelete = async () => {
     // 확인 다이얼로그 후, 아래 '현재 비밀번호' 칸(curPw)으로 본인 확인해 삭제한다.
-    // (플랫폼 공통 동작: Alert.prompt 는 iOS 전용이라 쓰지 않는다.)
-    Alert.alert(
-      '회원 탈퇴',
-      '계정과 모든 무드 기록이 영구 삭제돼요. 정말 진행할까요?\n(아래 "현재 비밀번호" 칸에 비밀번호를 입력한 상태여야 해요.)',
-      [
-        { text: '취소', style: 'cancel' },
-        { text: '탈퇴', style: 'destructive', onPress: () => doDelete(curPw) },
-      ],
-    );
+    // (플랫폼 공통 동작: Alert.prompt 는 iOS 전용이라 쓰지 않는다. 웹은 브라우저 확인창.)
+    const ok = await confirmAction({
+      title: '회원 탈퇴',
+      message: '계정과 모든 무드 기록이 영구 삭제돼요. 정말 진행할까요?\n(아래 "현재 비밀번호" 칸에 비밀번호를 입력한 상태여야 해요.)',
+      confirmText: '탈퇴',
+      destructive: true,
+    });
+    if (ok) await doDelete(curPw);
   };
 
   const doDelete = async (pw: string) => {
@@ -85,13 +84,13 @@ export default function AccountScreen({ onBack }: { onBack: () => void }) {
       if (user?.username) {
         try { eraseOfflineAccount(user.username); } catch { /* 기기 저장소 오류는 탈퇴를 막지 않는다 */ }
       }
-      Alert.alert('탈퇴 완료', '그동안 이용해주셔서 감사해요.');
+      notify('탈퇴 완료', '그동안 이용해주셔서 감사해요.');
       await signOut();
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) {
-        Alert.alert('탈퇴 실패', '비밀번호가 올바르지 않아요. (아래 현재 비밀번호 칸에 입력 후 다시 시도)');
+        notify('탈퇴 실패', '비밀번호가 올바르지 않아요. (아래 현재 비밀번호 칸에 입력 후 다시 시도)');
       } else {
-        Alert.alert('탈퇴 실패', '잠시 후 다시 시도해주세요.');
+        notify('탈퇴 실패', '잠시 후 다시 시도해주세요.');
       }
     } finally {
       setBusy(false);

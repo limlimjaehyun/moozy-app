@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { isOnboarded, setOnboarded } from './src/api/tokenStore';
@@ -24,7 +24,7 @@ import { colors } from './src/theme';
 import { ThemeProvider } from './src/theme/ThemeContext';
 
 function Screens() {
-  const { route, navigate } = useNav();
+  const { route, navigate, back, previous } = useNav();
 
   // 하단 탭은 메인 화면(홈/캘린더/인사이트/마이)에서만 보인다.
   const showTab =
@@ -33,8 +33,8 @@ function Screens() {
     route.name === 'insight' ||
     route.name === 'mypage';
 
-  // 마이페이지에서 진입하는 화면들의 '뒤로'는 마이페이지로 돌아간다.
-  const backToMypage = () => navigate({ name: 'mypage' });
+  // 마이페이지에서 진입하는 화면들의 '뒤로'는 지나온 화면(보통 마이페이지)으로 돌아간다.
+  const backToMypage = () => (previous ? back() : navigate({ name: 'mypage' }));
 
   let screen;
   switch (route.name) {
@@ -80,7 +80,7 @@ function Screens() {
       screen = <SettingsScreen onBack={backToMypage} />;
       break;
     case 'import':
-      screen = <ImportDataScreen onBack={() => navigate({ name: 'settings' })} />;
+      screen = <ImportDataScreen onBack={() => (previous ? back() : navigate({ name: 'settings' }))} />;
       break;
     case 'home':
     default:
@@ -141,7 +141,12 @@ export default function App() {
       <ThemeProvider>
         <AuthProvider>
           <StatusBar style="light" />
-          <Root />
+          {/* 데스크톱 웹에서 화면이 가로로 지나치게 늘어나지 않게 휴대폰 폭으로 가운데 둔다. */}
+          <View style={styles.frameOuter}>
+            <View style={styles.frame}>
+              <Root />
+            </View>
+          </View>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>
@@ -150,6 +155,10 @@ export default function App() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.navy },
+  frameOuter: { flex: 1, backgroundColor: colors.navy },
+  frame: Platform.OS === 'web'
+    ? { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }
+    : { flex: 1 },
   splash: {
     flex: 1,
     backgroundColor: colors.navy,

@@ -108,13 +108,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 로그아웃 버튼을 여러 번 눌러도(또는 탈퇴 직후 호출이 겹쳐도) 한 번만 실행한다.
   const [signOutOnce] = useState(() =>
     singleFlight(async () => {
+      // 부가 정리(푸시 해제·리마인더 취소)가 실패해도 로그아웃 자체는 끝까지 진행한다.
       // 토큰을 지우기 전에 해제해야 인증 헤더가 살아 있다.
-      await unregisterPush();
-      await cancelReminder();
+      await unregisterPush().catch(() => undefined);
+      await cancelReminder().catch(() => undefined);
       // 서버에서 refresh 를 폐기한다. 실패해도(네트워크·서버 오류) 기기 로그아웃은 계속하고 나중에 다시 폐기한다.
       await revokeCurrentSession();
+      // 이 단계가 실패하면 세션이 남으므로 호출부(마이페이지)가 사용자에게 알린다.
       await clearTokens();
-      await resetOnboarded(); // 로그아웃하면 온보딩을 다시 보여준다
+      await resetOnboarded().catch(() => undefined); // 로그아웃하면 온보딩을 다시 보여준다
+      // 이 계정의 기기 기록·임시보관·전송 대기는 지우지 않고 잠근다(다른 계정에는 보이지 않음,
+      // 같은 계정으로 다시 로그인하면 이어서 전송). 기기 저장소는 계정별로 분리돼 있다(offlineCore).
       deactivateOffline();
       setUser(null);
     }),

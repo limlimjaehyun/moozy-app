@@ -16,8 +16,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { emotionImages } from '../assets';
 import { useAuth } from '../auth/AuthContext';
+import { readDraft } from '../lib/offline';
+import { isFutureDate, localYmd } from '../lib/entryRules';
 import { useNav } from '../nav/Navigator';
-import { colors, emotionLabels, ThemePalette } from '../theme';
+import { colors, emotionLabels, emotionName, ThemePalette } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 // 웹과 동일한 순서.
@@ -34,16 +36,36 @@ export default function SelectEmotionScreen({
   initialNote?: string;
   edit?: boolean;
 }) {
-  const { navigate, goHome } = useNav();
+  const { navigate, back, previous } = useNav();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const p = useThemedColors();
   const styles = useMemo(() => makeStyles(p), [p]);
-  // 웹은 기본 happy 가 active.
-  const [selected, setSelected] = useState<string>(initialEmotion ?? 'happy');
+  // 웹과 같은 기존 정책: 처음엔 기쁨(happy)이 선택돼 있다. 이 날의 임시보관에 감정이 있으면 그것을 이어간다.
+  const [selected, setSelected] = useState<string>(() => {
+    if (initialEmotion) return initialEmotion;
+    try { return (date && readDraft(date)?.emotion) || 'happy'; } catch { return 'happy'; }
+  });
   const draftNote = initialNote;
 
   const displayName = user?.nickname || user?.username || '○○○';
+  const targetDate = date ?? localYmd();
+  const isToday = targetDate === localYmd();
+  const future = isFutureDate(targetDate);
+  const [, m, d] = targetDate.split('-').map(Number);
+  const dayLabel = isToday ? '오늘' : `${m}월 ${d}일`;
+
+  const onNext = () => {
+    if (future) return;
+    // 기록 수정 중 감정만 바꾸러 왔다면: 그 수정 화면을 새 감정으로 바꾼다(뒤로 가기는 원래 출발 화면).
+    if (previous?.name === 'writeNote' && previous.date === targetDate) {
+      navigate({ ...previous, emotion: selected }, { pop: 2 });
+      return;
+    }
+    // 작성 화면에서 뒤로 돌아오면 고른 감정이 그대로 보이도록 지금 화면 정보를 갱신해 둔다.
+    navigate({ name: 'selectEmotion', date, initialEmotion: selected, initialNote: draftNote, edit }, { replace: true });
+    navigate({ name: 'writeNote', emotion: selected, date, initialNote: draftNote, edit });
+  };
 
   return (
     <View style={styles.container}>
@@ -54,17 +76,27 @@ export default function SelectEmotionScreen({
         ]}
       >
         {/* 뒤로가기 — 코랄 원형 */}
-        <TouchableOpacity onPress={goHome} style={styles.back} activeOpacity={0.8}>
+        <TouchableOpacity onPress={back} style={styles.back} activeOpacity={0.8}
+          accessibilityRole="button" accessibilityLabel="뒤로 가기">
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
 
-        <Text style={styles.title}>
-          {displayName}님이 느낀 오늘의 감정을 골라주세요!
+        <Text style={styles.title} accessibilityRole="header">
+          {displayName}님이 느낀 {dayLabel}의 감정을 골라주세요!
         </Text>
+        {future ? (
+          <Text accessibilityRole="alert" style={styles.futureText}>
+            {targetDate}은(는) 아직 오지 않은 날이라 기록할 수 없어요. 오늘이나 지난 날짜를 골라주세요.
+          </Text>
+        ) : (
+          <Text style={styles.selectedText}>선택한 감정: {emotionName(selected)}</Text>
+        )}
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.grid}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={`${dayLabel}의 감정`}
         >
           {EMOTION_ORDER.map((e) => {
             const active = selected === e;
@@ -74,6 +106,10 @@ export default function SelectEmotionScreen({
                 style={[styles.item, !active && styles.itemInactive]}
                 activeOpacity={0.9}
                 onPress={() => setSelected(e)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                aria-checked={active}
+                accessibilityLabel={emotionLabels[e]}
               >
                 {emotionImages[e] ? (
                   <Image
@@ -97,9 +133,14 @@ export default function SelectEmotionScreen({
 
       {/* 하단 고정 '다음' 버튼 */}
       <TouchableOpacity
-        style={[styles.nextBtn, { bottom: insets.bottom + 24 }]}
+        style={[styles.nextBtn, { bottom: insets.bottom + 24 }, future && styles.disabled]}
         activeOpacity={0.9}
-        onPress={() => navigate({ name: 'writeNote', emotion: selected, date, initialNote: draftNote, edit })}
+        onPress={onNext}
+        disabled={future}
+        accessibilityRole="button"
+        accessibilityLabel="다음"
+        accessibilityState={{ disabled: future }}
+        aria-disabled={future}
       >
         <Text style={styles.nextText}>다음</Text>
       </TouchableOpacity>
@@ -209,4 +250,7 @@ const makeStyles = (p: ThemePalette) =>
     elevation: 8,
   },
   nextText: { color: '#fff', fontSize: 20, fontWeight: '600' },
+  disabled: { opacity: 0.5 },
+  selectedText: { color: p.textSecondary, fontSize: 14, marginTop: 4 },
+  futureText: { color: p.isDark ? '#FF9A8F' : '#B32C28', fontSize: 14, lineHeight: 21, marginTop: 4 },
 });

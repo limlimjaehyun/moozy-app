@@ -2,7 +2,6 @@
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { confirmAction, notify } from '../lib/dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as api from '../api/moozy';
@@ -41,39 +41,33 @@ export default function ImportDataScreen({ onBack }: { onBack: () => void }) {
       setBusy(true);
       api.importMoods(normalized, { conflict, dryRun: true })
         .then(setResult)
-        .catch((e) => Alert.alert('검증 실패', e?.message ?? '백업 형식을 확인해주세요.'))
+        .catch((e) => notify('검증 실패', e?.message ?? '백업 형식을 확인해주세요.'))
         .finally(() => setBusy(false));
     } catch (e) {
-      Alert.alert('JSON을 읽을 수 없어요', e instanceof Error ? e.message : '백업 내용을 확인해주세요.');
+      notify('JSON을 읽을 수 없어요', e instanceof Error ? e.message : '백업 내용을 확인해주세요.');
     }
   };
 
-  const restore = () => {
+  const restore = async () => {
     if (!parsed || !result) return;
-    Alert.alert(
-      conflict === 'replace' ? '기존 기록을 덮어쓸까요?' : '기록을 복원할까요?',
-      conflict === 'replace'
+    const ok = await confirmAction({
+      title: conflict === 'replace' ? '기존 기록을 덮어쓸까요?' : '기록을 복원할까요?',
+      message: conflict === 'replace'
         ? '같은 날짜의 기록은 백업 내용으로 바뀝니다.'
         : '같은 날짜의 기존 기록은 건너뜁니다.',
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '복원하기',
-          onPress: async () => {
-            setBusy(true);
-            try {
-              const done = await api.importMoods(parsed, { conflict, dryRun: false });
-              setResult(done);
-              Alert.alert('복원 완료', `${done.created + done.replaced}건을 가져왔어요.`);
-            } catch (e) {
-              Alert.alert('복원 실패', e instanceof Error ? e.message : '잠시 후 다시 시도해주세요.');
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+      confirmText: '복원하기',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const done = await api.importMoods(parsed, { conflict, dryRun: false });
+      setResult(done);
+      notify('복원 완료', `${done.created + done.replaced}건을 가져왔어요.`);
+    } catch (e) {
+      notify('복원 실패', e instanceof Error ? e.message : '잠시 후 다시 시도해주세요.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const styles = useMemo(() => makeStyles(), []);

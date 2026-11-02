@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,7 +20,7 @@ import { characterImage, emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
-import { bgGradient, colors, emotionLabels } from '../theme';
+import { bgGradient, colors, emotionName } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
 function todayISO(): string {
@@ -111,8 +112,14 @@ export default function HomeScreen() {
 
   const nickname = user?.nickname || user?.username || '○○○';
   const statusText = hasEntry
-    ? `오늘은 '${emotionLabels[todayMood!.emotion] ?? todayMood!.emotion_label}' 무드를 기록했어요.`
+    ? `오늘은 '${emotionName(todayMood!.emotion, todayMood!.emotion_label)}' 무드를 기록했어요.`
     : '오늘은 아직 무드를 기록하지 않았어요.';
+  // 기기에만 저장되고 서버에 아직 없는 상태를 구분해 보여준다.
+  const syncText = todayMood?.sync_status === 'pending'
+    ? '이 기기에 저장됨 · 연결되면 서버로 보내요'
+    : todayMood?.sync_status === 'conflict' || todayMood?.sync_status === 'validation_error'
+      ? '서버에 저장되지 않았어요 · 일기 수정에서 확인해주세요'
+      : '';
 
   return (
     <View style={styles.root}>
@@ -122,11 +129,14 @@ export default function HomeScreen() {
         style={StyleSheet.absoluteFill}
       />
       {/* 웹 .phone: 좌우 25px, space-between 으로 텍스트-캐릭터-버튼 분배 */}
-      <View
-        style={[
+      {/* 키가 작은 화면에서는 버튼이 하단 탭에 가려지지 않게 스크롤된다(큰 화면은 기존 배치 그대로). */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
           styles.phone,
           { paddingTop: insets.top + 15, paddingBottom: insets.bottom + 16 },
         ]}
+        showsVerticalScrollIndicator={false}
       >
         {/* 상단 텍스트 블록 */}
         <View style={styles.textWrap}>
@@ -136,6 +146,7 @@ export default function HomeScreen() {
           <View style={styles.divider} />
           <Text style={styles.date}>{todayLabel()}</Text>
           <Text style={styles.status}>{statusText}</Text>
+          {!!syncText && <Text style={styles.sync}>{syncText}</Text>}
         </View>
 
         {/* 캐릭터 */}
@@ -147,6 +158,8 @@ export default function HomeScreen() {
         <TouchableOpacity
           style={styles.writeButton}
           activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel={hasEntry ? '오늘 일기 수정' : '오늘 일기쓰기'}
           onPress={() => {
             if (hasEntry && todayMood) {
               // 이미 기록 있으면 바로 수정 화면으로
@@ -166,7 +179,7 @@ export default function HomeScreen() {
             {hasEntry ? '일기 수정' : '일기쓰기'}
           </Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -180,8 +193,9 @@ const styles = StyleSheet.create({
   retryButton: { marginTop: 18, backgroundColor: colors.coral, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 26 },
   retryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   // 웹 .phone: padding 0 25px, flex column, space-between
+  scroll: { flex: 1 },
   phone: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 25,
     justifyContent: 'space-between',
   },
@@ -215,6 +229,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginBottom: 60,
   },
+  sync: { color: '#E3E3E3', fontSize: 13, fontWeight: '600', marginTop: -50, marginBottom: 50 },
   // 웹 .home-character: center, margin 20 0 60
   characterWrap: {
     alignItems: 'center',

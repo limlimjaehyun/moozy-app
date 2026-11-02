@@ -25,6 +25,7 @@ export default function BottomTab() {
     <LinearGradient
       colors={[colors.coral, colors.coralLight]}
       style={[styles.bar, { paddingBottom: insets.bottom + 8 }]}
+      accessibilityRole="tablist"
     >
       {TABS.map((t) => {
         const active = route.name === t.name;
@@ -34,7 +35,12 @@ export default function BottomTab() {
             key={t.name}
             style={styles.tab}
             activeOpacity={0.7}
-            onPress={() => navigate({ name: t.name } as Route)}
+            // 이미 보고 있는 탭을 다시 눌러도 뒤로 가기 기록이 쌓이지 않게 한다.
+            onPress={() => { if (!active) navigate({ name: t.name } as Route); }}
+            accessibilityRole="tab"
+            accessibilityLabel={t.label}
+            accessibilityState={{ selected: active }}
+            aria-selected={active}
           >
             <Image
               source={active ? icon.active : icon.inactive}

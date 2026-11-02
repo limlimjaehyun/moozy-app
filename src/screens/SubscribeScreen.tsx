@@ -7,13 +7,13 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { confirmAction, notify } from '../lib/dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { API_BASE } from '../api/config';
@@ -48,9 +48,9 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
       const data = await api.requestLaunchInterest(true);
       setSub(data);
       setNotifyRequested(true);
-      Alert.alert('알림 신청 완료', '프리미엄 결제가 열리면 알려드릴게요.');
+      notify('알림 신청 완료', '프리미엄 결제가 열리면 알려드릴게요.');
     } catch {
-      Alert.alert('신청에 실패했어요', '잠시 후 다시 시도해주세요.');
+      notify('신청에 실패했어요', '잠시 후 다시 시도해주세요.');
     }
   };
 
@@ -61,25 +61,23 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
       // 결제 페이지에서 돌아온 뒤 서버의 최신 구독 상태를 반영한다.
       setSub(await api.getSubscription());
     } catch {
-      Alert.alert('결제 페이지를 열 수 없어요', '잠시 후 다시 시도해주세요.');
+      notify('결제 페이지를 열 수 없어요', '잠시 후 다시 시도해주세요.');
     }
   };
 
-  const onCancel = () => {
-    Alert.alert('구독 해지', '현재 결제 기간이 끝날 때까지는 프리미엄을 사용할 수 있어요.', [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '해지하기',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            setSub(await api.cancelSubscription());
-          } catch {
-            Alert.alert('해지에 실패했어요', '잠시 후 다시 시도해주세요.');
-          }
-        },
-      },
-    ]);
+  const onCancel = async () => {
+    const ok = await confirmAction({
+      title: '구독 해지',
+      message: '현재 결제 기간이 끝날 때까지는 프리미엄을 사용할 수 있어요.',
+      confirmText: '해지하기',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      setSub(await api.cancelSubscription());
+    } catch {
+      notify('해지에 실패했어요', '잠시 후 다시 시도해주세요.');
+    }
   };
 
   return (

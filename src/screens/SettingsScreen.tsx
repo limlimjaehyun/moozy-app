@@ -7,7 +7,6 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { notify } from '../lib/dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { exportCsvFile, exportJsonFile } from '../lib/exportData';
@@ -86,7 +86,7 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
       if (on) {
         const ok = await ensurePermission();
         if (!ok) {
-          Alert.alert('알림 권한 필요', '설정에서 MOOZY 알림을 허용해주세요.');
+          notify('알림 권한 필요', '설정에서 MOOZY 알림을 허용해주세요.');
           setReminderOn(false);
           return;
         }
@@ -116,7 +116,7 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
       const next = await api.updateNotificationSettings({ reminder_hour: hour, reminder_minute: minute });
       setNotifySettings(next);
     } catch {
-      Alert.alert('시각 저장에 실패했어요', '잠시 후 다시 시도해주세요.');
+      notify('시각 저장에 실패했어요', '잠시 후 다시 시도해주세요.');
     }
   };
 
@@ -127,7 +127,7 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
       setReminderOn(next.reminder_enabled);
       setReminderTime({ hour: next.reminder_hour, minute: next.reminder_minute });
     } catch {
-      Alert.alert('알림 설정을 저장하지 못했어요', '잠시 후 다시 시도해주세요.');
+      notify('알림 설정을 저장하지 못했어요', '잠시 후 다시 시도해주세요.');
     }
   };
 
@@ -139,7 +139,7 @@ export default function SettingsScreen({ onBack }: { onBack: () => void }) {
           // 성공 로그(공유 시트가 이미 떴으므로 별도 알림은 생략).
         }
       })
-      .catch((e) => Alert.alert('내보내기 실패', String(e?.message ?? e)))
+      .catch((e) => notify('내보내기 실패', String(e?.message ?? e)))
       .finally(() => setExporting(null));
   };
 

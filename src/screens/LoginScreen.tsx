@@ -106,11 +106,14 @@ export default function LoginScreen() {
           value={password}
           onChangeText={setPassword}
         />
-        {error && <Text style={styles.error}>{error}</Text>}
+        {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
         <TouchableOpacity
           style={[styles.devButton, busy && styles.disabled]}
           onPress={onSubmit}
           disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="이메일로 로그인"
+          aria-busy={busy}
         >
           {busy ? (
             <ActivityIndicator color={colors.white} />
@@ -126,6 +129,8 @@ export default function LoginScreen() {
       <TouchableOpacity
         style={[styles.kakaoButton, { marginBottom: 12 }]}
         activeOpacity={0.9}
+        accessibilityRole="button"
+        accessibilityLabel="카카오 로그인"
         onPress={() => {
           if (kakao.ready) {
             setKakaoErrState(null);
@@ -140,11 +145,11 @@ export default function LoginScreen() {
 
       {/* 이메일 회원가입 / 비밀번호 찾기 */}
       <View style={[styles.linkRow, { marginBottom: insets.bottom + 16 }]}>
-        <TouchableOpacity style={styles.registerLink} onPress={() => setShowRegister(true)}>
+        <TouchableOpacity style={styles.registerLink} onPress={() => setShowRegister(true)} accessibilityRole="button">
           <Text style={styles.registerText}>이메일로 회원가입</Text>
         </TouchableOpacity>
         <Text style={styles.linkDivider}>·</Text>
-        <TouchableOpacity style={styles.registerLink} onPress={() => setShowForgot(true)}>
+        <TouchableOpacity style={styles.registerLink} onPress={() => setShowForgot(true)} accessibilityRole="button">
           <Text style={styles.registerText}>비밀번호 찾기</Text>
         </TouchableOpacity>
       </View>

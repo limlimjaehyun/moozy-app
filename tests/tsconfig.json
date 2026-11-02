@@ -12,5 +12,5 @@
     "jsx": "react-native",
     "types": []
   },
-  "files": ["offline.test.ts", "logout.test.ts"]
+  "files": ["offline.test.ts", "logout.test.ts", "entryRules.test.ts"]
 }

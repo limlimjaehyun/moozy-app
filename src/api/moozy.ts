@@ -6,6 +6,8 @@ import { ApiError, AuthError, apiFetch } from './client';
 import { saveTokens } from './tokenStore';
 import type { ReflectionInput } from '../types/reflection';
 import { deleteMoodOffline, getLocalMood, offlineReads, saveMoodOffline } from '../lib/offline';
+import { localYmd } from '../lib/entryRules';
+import { emotionName } from '../theme';
 
 /** 서버 응답이 아닌 실패(네트워크 끊김 등). 인증 실패·4xx/5xx 응답은 여기 해당하지 않는다. */
 function isNetworkFailure(error: unknown): boolean {
@@ -43,6 +45,8 @@ export type Insight = {
     month_positive_ratio: number | null;
     month_positive_count: number | null;
     month_negative_count: number | null;
+    month_neutral_count?: number | null;
+    month_record_count?: number;
     streak: number;
     trend: 'up' | 'down' | 'flat' | null;
     weekday_pattern?: WeekdayStat[];
@@ -315,12 +319,11 @@ export function saveMood(
 ): Promise<Mood> {
   const local = date ? getLocalMood(date) : null;
   // 기기 시간대 기준 오늘(toISOString 은 UTC 라 한국 00~09시에 어제 날짜가 된다).
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const draft: Mood = {
-    date: date ?? today,
+    date: date ?? localYmd(),
     emotion,
-    emotion_label: emotion,
+    // 서버 응답 전 기기 기록도 화면에 한글 이름이 보이게 한다(예전엔 'sad' 같은 코드가 보였다).
+    emotion_label: emotionName(emotion),
     note,
     updated_at: local?.updated_at ?? null,
     situation: reflection?.situation ?? '',

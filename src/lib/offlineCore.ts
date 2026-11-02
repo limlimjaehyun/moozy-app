@@ -1,4 +1,5 @@
 /** Platform-independent, account-scoped durable journal and outbox. */
+import { describeServerError } from './entryRules';
 import type { Mood, User } from '../api/moozy';
 
 export type MoodDraft = {
@@ -323,7 +324,8 @@ export class OfflineRepository {
             const failed = this.snapshot();
             const entry = failed.outbox.find(x => x.id === mutation.id)!;
             entry.status = error.status === 409 ? 'conflict' : 'validation_error';
-            entry.error = typeof error.data?.detail === 'string' ? error.data.detail : '서버가 기록을 저장하지 못했어요. 내용을 확인해주세요.';
+            // DRF 는 {detail} 또는 {필드: [메시지]} 로 이유를 준다. 필드 이유(예: 미래 날짜)를 버리지 않는다.
+            entry.error = describeServerError(error.data);
             entry.current = error.data?.current ?? null;
             entry.deletedAt = error.data?.deleted_at ?? null;
             this.commit(failed);

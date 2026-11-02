@@ -114,3 +114,14 @@ export const emotionColor: Record<string, string> = {
 };
 
 export const emotions = Object.keys(emotionLabels);
+
+/**
+ * 화면에 보일 감정 이름. 서버 기록·기기 임시 기록·동기화 실패 기록 모두 같은 규칙을 쓴다.
+ * 코드(sad 등)로 한글 이름을 찾고, 모르는 코드면 서버가 준 한글 라벨, 그것도 없으면 대체 문구.
+ * (기기 기록은 emotion_label 에 코드가 들어 있을 수 있어 라벨보다 코드를 먼저 본다.)
+ */
+export function emotionName(code?: string | null, label?: string | null): string {
+  if (code && emotionLabels[code]) return emotionLabels[code];
+  if (label && label !== code) return label;
+  return '알 수 없는 감정';
+}
