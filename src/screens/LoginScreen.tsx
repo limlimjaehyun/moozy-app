@@ -9,11 +9,13 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +30,10 @@ import RegisterScreen from './RegisterScreen';
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  // 키가 작은 화면(예: iPhone SE 667px)에서는 위 여백·캐릭터를 줄이고, 그래도 넘치면 스크롤한다.
+  // 예전엔 고정 배치(약 800px)라 아래 '이메일로 회원가입' 줄이 화면 밖으로 밀려 보이지 않았다.
+  const { height } = useWindowDimensions();
+  const compact = height < 820;
   const [showRegister, setShowRegister] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const kakao = useKakaoLogin(setKakaoError);
@@ -71,11 +77,17 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.root}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       {/* 로고 */}
-      <Image source={ui.logo} style={styles.logo} resizeMode="contain" />
+      <Image source={ui.logo} style={[styles.logo, compact && { marginTop: Math.max(insets.top + 24, height * 0.08) }]} resizeMode="contain" />
 
       {/* 부제 */}
       <Text style={styles.subtitle}>
@@ -83,7 +95,7 @@ export default function LoginScreen() {
       </Text>
 
       {/* 캐릭터 */}
-      <Image source={characterImage} style={styles.character} resizeMode="contain" />
+      <Image source={characterImage} style={[styles.character, compact && styles.characterCompact]} resizeMode="contain" />
 
       <View style={styles.spacer} />
 
@@ -153,13 +165,15 @@ export default function LoginScreen() {
           <Text style={styles.registerText}>비밀번호 찾기</Text>
         </TouchableOpacity>
       </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.navyMid },
   container: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: colors.navyMid, // #1A2B4B
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -174,6 +188,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   character: { width: 210, height: 210, marginTop: 30 },
+  characterCompact: { width: 150, height: 150, marginTop: 16 },
   spacer: { flex: 1 },
   devBox: { width: '100%', marginBottom: 12 },
   input: {
@@ -193,7 +208,7 @@ const styles = StyleSheet.create({
   },
   devButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.6 },
-  kakaoButton: { width: 340, height: 51 },
+  kakaoButton: { width: '100%', maxWidth: 340, height: 51 },
   kakaoImg: { width: '100%', height: '100%', borderRadius: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   linkDivider: { color: colors.textGray, marginHorizontal: 10 },
