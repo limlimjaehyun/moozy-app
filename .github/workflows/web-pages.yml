@@ -1,0 +1,52 @@
+# 웹 빌드를 GitHub Pages 로 배포한다.
+# 사용 전: 저장소 Settings → Pages → Source 를 "GitHub Actions" 로 설정.
+# (비공개 저장소의 Pages 는 GitHub Pro 이상 필요. 무료 계정이면 저장소를 공개로 전환해야 한다.)
+# 주소: https://<계정>.github.io/<저장소이름>/
+# 서버 CORS: Render 의 DJANGO_CORS_ALLOWED_ORIGINS 에 https://<계정>.github.io 추가 필요.
+name: Deploy web to GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [web/github-pages]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Export web
+        env:
+          EXPO_WEB_BASE_URL: /${{ github.event.repository.name }}
+        run: npx expo export -p web
+      - name: SPA fallback / no Jekyll
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -8,9 +8,15 @@ const appJson = require('./app.json');
 
 module.exports = ({ config }) => {
   const base = appJson.expo;
+  // 웹 정적 호스팅(GitHub Pages 등)용 하위 경로. 설정했을 때만 적용하므로
+  // 네이티브 빌드와 로컬 개발(expo start)에는 영향이 없다. 예: /moozy-app
+  const webBaseUrl = (process.env.EXPO_WEB_BASE_URL || '').trim();
   return {
     ...config,
     ...base,
+    ...(webBaseUrl
+      ? { experiments: { ...(base.experiments || {}), baseUrl: webBaseUrl } }
+      : {}),
     extra: {
       ...base.extra,
       // 카카오 REST API 키 (= client_id). 공개돼도 되는 값.
