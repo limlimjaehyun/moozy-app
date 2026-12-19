@@ -1,5 +1,6 @@
 /** Platform-independent, account-scoped durable journal and outbox. */
 import { describeServerError } from './entryRules';
+import { classifyError, type ErrorKind } from '../api/errors';
 import type { Mood, User } from '../api/moozy';
 
 export type MoodDraft = {
@@ -56,6 +57,8 @@ export type SyncState = {
   offline: boolean;
   authRequired: boolean;
   storageError: string | null;
+  /** 마지막 전송 실패의 종류(오프라인·서버 지연 등). 전송이 성공하면 null. 화면 문구에 쓴다. */
+  lastFailure: ErrorKind | null;
 };
 export interface DurableStorage {
   read(key: string): string | null;
@@ -86,7 +89,7 @@ export class OfflineRepository {
   private listeners = new Set<() => void>();
   private epoch = 0;
   private syncTask: Promise<void> | null = null;
-  private state: SyncState = { account: null, pending: 0, conflicts: [], invalid: [], syncing: false, offline: false, authRequired: false, storageError: null };
+  private state: SyncState = { account: null, pending: 0, conflicts: [], invalid: [], syncing: false, offline: false, authRequired: false, storageError: null, lastFailure: null };
 
   constructor(private storage: DurableStorage, private newId: () => string) {}
 
@@ -130,14 +133,14 @@ export class OfflineRepository {
     this.data = saved?.version === 1 && saved.user.username === user.username
       ? saved : { version: 1, user, moods: {}, drafts: {}, outbox: [], loadedRanges: [] };
     this.commit({ ...this.data, user });
-    this.emit({ syncing: false, offline: false, authRequired: false });
+    this.emit({ syncing: false, offline: false, authRequired: false, lastFailure: null });
   }
   deactivate() {
     this.epoch += 1;
     this.account = null;
     this.data = null;
     this.syncTask = null;
-    this.emit({ syncing: false, offline: false, authRequired: false, storageError: null });
+    this.emit({ syncing: false, offline: false, authRequired: false, storageError: null, lastFailure: null });
   }
   /** Last persisted user of an account (for restoring a login when the network is down). */
   readStoredUser(account: string): User | null {
@@ -302,7 +305,7 @@ export class OfflineRepository {
             if (x.dependsOn === mutation.id) { x.dependsOn = undefined; x.baseUpdatedAt = response?.updated_at ?? null; }
           });
           this.commit(complete);
-          this.emit({ offline: false });
+          this.emit({ offline: false, lastFailure: null });
         } catch (error: any) {
           if (!stillActive()) return;
           if (error?.name === 'AuthError') { this.requireAuth(); break; }
@@ -329,7 +332,7 @@ export class OfflineRepository {
             entry.current = error.data?.current ?? null;
             entry.deletedAt = error.data?.deleted_at ?? null;
             this.commit(failed);
-          } else { this.emit({ offline: true }); break; }
+          } else { this.emit({ offline: true, lastFailure: classifyError(error).kind }); break; }
         }
       }
     })().finally(() => {

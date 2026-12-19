@@ -24,6 +24,8 @@ export function activateOffline(user: User): void {
   try { durableStorage.write(LAST_ACCOUNT_KEY, user.username); } catch { /* 계정 복원 힌트만 잃는다 */ }
 }
 export function deactivateOffline(): void {
+  clearRetryTimer();
+  retryAttempt = 0;
   repository.deactivate();
   try { durableStorage.remove(LAST_ACCOUNT_KEY); } catch { /* ignore */ }
 }
@@ -60,7 +62,48 @@ const transport = async (mutation: PendingMutation): Promise<Mood | null> => {
   return apiFetch<Mood>('/moods/', { method: 'POST', body: savePayload(mutation) });
 };
 
-export async function retrySync(): Promise<void> { await repository.sync(transport); }
+/**
+ * 전송 실패 뒤 자동 재시도 간격(ms). 끝까지 실패하면 멈추고, 앱이 다시 앞으로 오거나·인터넷이 다시
+ * 연결되거나·사용자가 '다시 보내기'를 누르거나·새 기록을 저장하면 처음부터 다시 시작한다.
+ */
+export const AUTO_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryAttempt = 0;
+
+function clearRetryTimer(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+function scheduleRetryIfNeeded(): void {
+  const state = repository.getState();
+  if (!state.account || state.authRequired || !state.offline || state.pending === 0) {
+    if (!state.offline || state.pending === 0) retryAttempt = 0;
+    return;
+  }
+  if (retryTimer || retryAttempt >= AUTO_RETRY_DELAYS_MS.length) return;
+  const delay = AUTO_RETRY_DELAYS_MS[retryAttempt];
+  retryAttempt += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void repository.sync(transport).then(scheduleRetryIfNeeded, scheduleRetryIfNeeded);
+  }, delay);
+}
+
+/** 대기 중인 기록을 지금 서버로 보낸다(사용자 동작·연결 복구 시). 자동 재시도 횟수는 처음부터 다시 센다. */
+export async function retrySync(): Promise<void> {
+  clearRetryTimer();
+  retryAttempt = 0;
+  try {
+    await repository.sync(transport);
+  } finally {
+    scheduleRetryIfNeeded();
+  }
+}
+
+// 웹: 인터넷이 다시 연결되면 바로 보낸다(네이티브는 AuthContext 의 AppState 'active' 가 맡는다).
+const webWindow = (globalThis as { window?: { addEventListener?: (type: string, fn: () => void) => void } }).window;
+webWindow?.addEventListener?.('online', () => { if (repository.getState().pending > 0) void retrySync(); });
 export async function resolveMoodConflict(date: string, choice: 'local' | 'server'): Promise<LocalMood | null> {
   const result = repository.resolveConflict(date, choice);
   if (choice === 'local') await retrySync();

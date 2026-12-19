@@ -23,7 +23,8 @@ import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { EntryRouteFields, useNav } from '../nav/Navigator';
 import { entryDraft } from '../lib/entryDraft';
-import { clearDraft, discardLocalChanges, getLocalMood, persistDraft, resolveMoodConflict, retrySync, subscribeOffline } from '../lib/offline';
+import { clearDraft, discardLocalChanges, getLocalMood, getOfflineState, persistDraft, resolveMoodConflict, retrySync, subscribeOffline } from '../lib/offline';
+import { pendingSyncText } from '../lib/syncText';
 import { charCount, isFutureDate, localYmd, MAX_CONTEXT, MAX_NOTE, validateEntry, type EntryErrors } from '../lib/entryRules';
 import type { MoodDraft } from '../lib/offline';
 import { Outcome, outcomeLabels } from '../types/reflection';
@@ -35,7 +36,7 @@ const SYNC_WAIT_MS = 8000;
 
 /** 이 날 기록의 기기/서버 상태 문구. */
 function syncLabel(status?: string): string | null {
-  if (status === 'pending') return '이 기기에 저장됨 · 서버 전송 대기 중';
+  if (status === 'pending') return pendingSyncText(getOfflineState());
   if (status === 'conflict') return '다른 기기와 충돌 · 아래에서 선택 필요';
   if (status === 'validation_error') return '서버가 저장하지 못함 · 아래 안내 확인';
   return null;
@@ -52,7 +53,12 @@ export default function WriteNoteScreen(props: EntryRouteFields & { emotion: str
   const [saveError, setSaveError] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [localMood, setLocalMood] = useState(() => getLocalMood(date));
-  useEffect(() => subscribeOffline(() => setLocalMood(getLocalMood(date))), [date]);
+  // 전송 상태(보내는 중·오프라인 등)가 바뀌어도 문구를 다시 그리도록 상태 묶음도 구독한다.
+  const [, setSyncTick] = useState(0);
+  useEffect(() => subscribeOffline(() => {
+    setLocalMood(getLocalMood(date));
+    setSyncTick((n) => n + 1);
+  }), [date]);
   const [busy, setBusy] = useState(false);
   // 상태 갱신은 비동기라, 빠른 연속 클릭에도 저장이 한 번만 돌게 ref 로 막는다.
   const saving = useRef(false);
@@ -118,13 +124,20 @@ export default function WriteNoteScreen(props: EntryRouteFields & { emotion: str
   };
 
   const onRetry = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       await Promise.race([retrySync(), new Promise((r) => setTimeout(r, SYNC_WAIT_MS))]);
       if (getLocalMood(date)?.sync_status === 'pending') {
-        setSaveError('아직 서버에 연결되지 않았어요. 기록은 이 기기에 안전하게 있어요.');
+        setSaveError(`아직 서버에 보내지 못했어요. 기록은 이 기기에 안전하게 있어요. (${pendingSyncText(getOfflineState()).replace('이 기기에 저장됨 · ', '')})`);
+      } else {
+        setSaveError('');
       }
-    } finally { setBusy(false); }
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   };
 
   const onDelete = async () => {

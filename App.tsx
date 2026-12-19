@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { isOnboarded, setOnboarded } from './src/api/tokenStore';
@@ -95,8 +95,44 @@ function Screens() {
   );
 }
 
+/** 시작 화면. 서버가 느리면(무료 서버가 깨는 중) 몇 초 뒤 이유를 알려 빈 화면에 갇힌 느낌이 없게 한다. */
+function Splash() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 5_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <View style={styles.splash} accessibilityLabel="불러오는 중" aria-busy>
+      <ActivityIndicator color={colors.coral} size="large" />
+      {slow && (
+        <Text style={styles.splashText} accessibilityLiveRegion="polite">
+          서버에 연결하는 중이에요.{'\n'}오랜만에 열면 최대 1분쯤 걸릴 수 있어요.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** 저장된 로그인으로 시작했지만 서버에 닿지 못했고, 이 기기에 보여줄 기록도 없을 때. */
+function BootError({ message, onRetry, onLogin }: { message: string; onRetry: () => void; onLogin: () => void }) {
+  return (
+    <View style={styles.splash}>
+      <Text style={styles.bootTitle} accessibilityRole="header">연결하지 못했어요</Text>
+      <Text style={styles.splashText} accessibilityRole="alert">{message}</Text>
+      <TouchableOpacity style={styles.bootButton} onPress={onRetry} accessibilityRole="button" accessibilityLabel="다시 연결하기">
+        <Text style={styles.bootButtonText}>다시 연결하기</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.bootLink} onPress={onLogin} accessibilityRole="button" accessibilityLabel="로그인 화면으로 가기">
+        <Text style={styles.bootLinkText}>로그인 화면으로</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 function Root() {
-  const { user, loading } = useAuth();
+  const { user, loading, bootError, retryBoot } = useAuth();
+  const [skipBootError, setSkipBootError] = useState(false);
   // null = 확인 중, true/false = 온보딩 본 적 여부
   const [onboarded, setOnboardedState] = useState<boolean | null>(null);
 
@@ -107,11 +143,11 @@ function Root() {
   }, [user]);
 
   if (loading || onboarded === null) {
-    return (
-      <View style={styles.splash}>
-        <ActivityIndicator color={colors.coral} size="large" />
-      </View>
-    );
+    return <Splash />;
+  }
+
+  if (!user && bootError && !skipBootError) {
+    return <BootError message={bootError} onRetry={retryBoot} onLogin={() => setSkipBootError(true)} />;
   }
 
   // 로그인 안 됐고 온보딩도 안 봤으면 → 온보딩 먼저
@@ -164,5 +200,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.navy,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 32,
   },
+  splashText: { color: colors.textGray, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 18 },
+  bootTitle: { color: colors.coral, fontSize: 22, fontWeight: '800' },
+  bootButton: { marginTop: 24, backgroundColor: colors.coral, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28 },
+  bootButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+  bootLink: { marginTop: 12, paddingVertical: 8 },
+  bootLinkText: { color: colors.textGray, fontSize: 14, textDecorationLine: 'underline' },
 });

@@ -6,6 +6,7 @@
  */
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -13,6 +14,7 @@ import React, {
 } from 'react';
 
 import { AuthError, setAuthLostHandler } from '../api/client';
+import { describeFailure } from '../api/errors';
 import * as api from '../api/moozy';
 import { clearTokens, getAccess, resetOnboarded } from '../api/tokenStore';
 import { registerPush, unregisterPush } from '../lib/push';
@@ -25,6 +27,12 @@ import { flushPendingRevocations, revokeCurrentSession } from './serverLogout';
 type AuthState = {
   user: api.User | null;
   loading: boolean; // 초기 토큰 복원 중
+  /** 저장된 로그인으로 시작했는데 서버에 닿지 못했고 기기 기록도 없을 때의 안내(재시도 화면). */
+  bootError: string | null;
+  retryBoot: () => void;
+  /** 로그인 화면에 한 번 보여줄 안내(세션 만료 등). */
+  notice: string | null;
+  clearNotice: () => void;
   signIn: (username: string, password: string) => Promise<void>;
   signUp: (username: string, password: string, nickname?: string) => Promise<void>;
   signInKakao: (kakaoToken: string) => Promise<void>;
@@ -47,36 +55,46 @@ function safeActivate(u: api.User): void {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<api.User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // 앱 시작 시: 저장된 access 가 있으면 사용자 정보를 복원한다.
+  const boot = useCallback(async () => {
+    setLoading(true);
+    setBootError(null);
+    try {
+      const access = await getAccess();
+      if (access) {
+        const me = await api.getMe();
+        setUser(me);
+        safeActivate(me);
+        void retrySync(); // 지난번에 보내지 못한 기록을 이어서 보낸다
+        // 저장된 세션으로 시작해도 푸시 토큰을 다시 등록한다(토큰이 바뀌었을 수 있다).
+        void registerPush();
+      }
+    } catch (e) {
+      // 토큰 만료/무효 → 비로그인 상태로 둔다.
+      if (e instanceof AuthError) {
+        await clearTokens();
+        setNotice('로그인이 만료됐어요. 다시 로그인해주세요. 이 기기에 남은 기록은 로그인하면 이어서 보내요.');
+      } else {
+        // 네트워크·서버 실패: 토큰은 유효할 수 있으므로 마지막 계정의 기기 기록으로 로그인 상태를 복원한다.
+        // 토큰이 실제로 만료됐다면 다음 서버 호출에서 AuthError 로 정리된다.
+        const restored = restoreLastAccount();
+        if (restored) setUser(restored);
+        // 기기 기록도 없으면 빈 화면 대신 이유와 다시 시도를 보여준다(토큰은 지우지 않는다).
+        else setBootError(describeFailure(e, '연결'));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     // 지난 로그아웃 때 네트워크 문제로 서버 폐기에 실패한 토큰을 다시 폐기한다.
     void flushPendingRevocations();
-    (async () => {
-      try {
-        const access = await getAccess();
-        if (access) {
-          const me = await api.getMe();
-          setUser(me);
-          safeActivate(me);
-          // 저장된 세션으로 시작해도 푸시 토큰을 다시 등록한다(토큰이 바뀌었을 수 있다).
-          void registerPush();
-        }
-      } catch (e) {
-        // 토큰 만료/무효 → 비로그인 상태로 둔다.
-        if (e instanceof AuthError) {
-          await clearTokens();
-        } else {
-          // 네트워크 실패: 토큰은 유효할 수 있으므로 마지막 계정의 기기 기록으로 로그인 상태를 복원한다.
-          // 토큰이 실제로 만료됐다면 다음 서버 호출에서 AuthError 로 정리된다.
-          const restored = restoreLastAccount();
-          if (restored) setUser(restored);
-        }
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+    void boot();
+  }, [boot]);
 
   // 세션이 끝나면(리프레시 거절) 로그인 화면으로 돌려보낸다.
   // 기기에 보관된 이 계정의 기록·대기 작업은 지우지 않는다(다시 로그인하면 이어서 전송).
@@ -84,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthLostHandler(() => {
       deactivateOffline();
       setUser(null);
+      setNotice('로그인이 만료됐어요. 다시 로그인해주세요. 작성한 기록은 이 기기에 남아 있고, 같은 계정으로 로그인하면 이어서 보내요.');
     });
     return () => setAuthLostHandler(null);
   }, []);
@@ -100,7 +119,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   //  실패해도 로그인 자체는 성공 처리한다(알림은 부가 기능).
   const afterSignIn = async (u: api.User) => {
     safeActivate(u);
+    setNotice(null);
+    setBootError(null);
     setUser(u);
+    void retrySync(); // 이 계정으로 보내지 못했던 기록이 있으면 이어서 보낸다
     void registerPush();
     void flushPendingRevocations();
   };
@@ -128,6 +150,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       loading,
+      bootError,
+      retryBoot: () => { void boot(); },
+      notice,
+      clearNotice: () => setNotice(null),
       signIn: async (username, password) => {
         const u = await api.login(username, password);
         await afterSignIn(u);
@@ -150,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(me);
       },
     }),
-    [user, loading],
+    [user, loading, bootError, notice, boot],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

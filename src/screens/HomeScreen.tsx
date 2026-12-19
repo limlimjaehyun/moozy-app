@@ -20,6 +20,9 @@ import { characterImage, emotionImages } from '../assets';
 import * as api from '../api/moozy';
 import { useAuth } from '../auth/AuthContext';
 import { useNav } from '../nav/Navigator';
+import { getLocalMood, getOfflineState, subscribeOffline } from '../lib/offline';
+import { pendingSyncText } from '../lib/syncText';
+import { SLOW_SERVER_NOTICE, useSlowFlag } from '../lib/useSlowFlag';
 import { bgGradient, colors, emotionName } from '../theme';
 import { useThemedColors } from '../theme/ThemeContext';
 
@@ -49,6 +52,14 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const slow = useSlowFlag(loading);
+  // 기기 기록의 전송 상태가 바뀌면(보내기 완료·실패) 오늘 기록의 상태 문구를 바로 갱신한다.
+  const [, setSyncTick] = useState(0);
+  useEffect(() => subscribeOffline(() => {
+    const local = getLocalMood(todayISO());
+    if (local) setTodayMood(local);
+    setSyncTick((n) => n + 1);
+  }), []);
 
   // 화면 진입 시 오늘 무드 1건만 확인(있으면 캐릭터/상태문구/버튼이 바뀐다).
   useEffect(() => {
@@ -82,8 +93,9 @@ export default function HomeScreen() {
           locations={grad.locations}
           style={StyleSheet.absoluteFill}
         />
-        <View style={styles.center}>
+        <View style={styles.center} aria-busy accessibilityLabel="오늘 기록을 불러오는 중">
           <ActivityIndicator color={colors.coral} size="large" />
+          {slow && <Text style={styles.slowText} accessibilityLiveRegion="polite">{SLOW_SERVER_NOTICE}</Text>}
         </View>
       </View>
     );
@@ -116,7 +128,7 @@ export default function HomeScreen() {
     : '오늘은 아직 무드를 기록하지 않았어요.';
   // 기기에만 저장되고 서버에 아직 없는 상태를 구분해 보여준다.
   const syncText = todayMood?.sync_status === 'pending'
-    ? '이 기기에 저장됨 · 연결되면 서버로 보내요'
+    ? pendingSyncText(getOfflineState())
     : todayMood?.sync_status === 'conflict' || todayMood?.sync_status === 'validation_error'
       ? '서버에 저장되지 않았어요 · 일기 수정에서 확인해주세요'
       : '';
@@ -187,6 +199,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.navy },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  slowText: { color: colors.textGray, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 16, paddingHorizontal: 32 },
   errorBox: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
   errorText: { color: colors.cream, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   errorHint: { color: colors.textGray, fontSize: 13, marginTop: 8, textAlign: 'center' },

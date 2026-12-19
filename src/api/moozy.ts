@@ -2,6 +2,7 @@
  * MOOZY 백엔드 API 호출 함수.
  * 엔드포인트는 docs/MOOZY_API_명세.md 와 일치한다.
  */
+import { isTransientFailure } from './errors';
 import { ApiError, AuthError, apiFetch } from './client';
 import { saveTokens } from './tokenStore';
 import type { ReflectionInput } from '../types/reflection';
@@ -10,8 +11,11 @@ import { localYmd } from '../lib/entryRules';
 import { emotionName } from '../theme';
 
 /** 서버 응답이 아닌 실패(네트워크 끊김 등). 인증 실패·4xx/5xx 응답은 여기 해당하지 않는다. */
+/** 응답이 없거나 서버가 일시적으로 못 받는 실패 → 기기 기록으로 대신 보여준다(5xx·429 포함). */
 function isNetworkFailure(error: unknown): boolean {
-  return !(error instanceof ApiError) && !(error instanceof AuthError);
+  if (error instanceof AuthError) return false;
+  if (error instanceof ApiError) return isTransientFailure(error);
+  return true;
 }
 
 // ---- 타입 ----
