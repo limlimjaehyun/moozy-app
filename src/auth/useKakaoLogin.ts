@@ -12,9 +12,11 @@
  * Custom Tabs)를 열어 처리한다. Expo Go·빌드 모두 동작.
  */
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { KAKAO_REDIRECT_URI, KAKAO_REST_KEY } from '../api/config';
+import { describeFailure } from '../api/errors';
 import { useAuth } from './AuthContext';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -37,12 +39,22 @@ function buildAuthorizeUrl(): string {
   return `${KAKAO_AUTHORIZE_URL}?${params.toString()}`;
 }
 
+/**
+ * 카카오 로그인을 쓸 수 있는 환경인가.
+ * - 웹: 서버 브리지가 앱 딥링크(moozy://)로만 돌려주므로 웹 페이지로는 돌아올 수 없다 → 미지원.
+ *   (웹을 지원하려면 웹 주소를 카카오 콘솔 Redirect URI 에 등록하고 웹 전용 콜백을 만들어야 한다.)
+ * - 네이티브: 빌드에 카카오 REST 키가 들어 있어야 한다.
+ */
+export const KAKAO_SUPPORTED = Platform.OS !== 'web' && !!KAKAO_REST_KEY;
+
 export function useKakaoLogin(onError?: (msg: string) => void) {
   const { signInKakaoCode } = useAuth();
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
 
   const login = async () => {
-    if (busy) return;
+    if (running.current || !KAKAO_SUPPORTED) return;
+    running.current = true;
     setBusy(true);
     try {
       const result = await WebBrowser.openAuthSessionAsync(
@@ -53,9 +65,9 @@ export function useKakaoLogin(onError?: (msg: string) => void) {
       if (result.type !== 'success' || !result.url) {
         // 사용자가 창을 닫았거나 취소.
         if (result.type === 'cancel' || result.type === 'dismiss') {
-          onError?.('카카오 로그인이 취소되었어요.');
+          onError?.('카카오 로그인이 취소됐어요. 이메일로 로그인하거나 다시 시도해주세요.');
         } else {
-          onError?.('카카오 로그인에 실패했어요. 다시 시도해주세요.');
+          onError?.('카카오 로그인에 실패했어요. 이메일로 로그인하거나 다시 시도해주세요.');
         }
         return;
       }
@@ -67,21 +79,23 @@ export function useKakaoLogin(onError?: (msg: string) => void) {
       const error = params.get('error');
 
       if (error || !code) {
-        onError?.('카카오 로그인이 취소되었어요.');
+        onError?.('카카오 로그인이 취소됐어요. 이메일로 로그인하거나 다시 시도해주세요.');
         return;
       }
 
       // 백엔드가 code→token 교환할 때 쓸 redirect_uri 는 인가요청과 동일해야 한다.
       await signInKakaoCode(code, KAKAO_REDIRECT_URI);
-    } catch {
-      onError?.('카카오 로그인에 실패했어요. 다시 시도해주세요.');
+    } catch (e) {
+      onError?.(`${describeFailure(e, '카카오 로그인')} 이메일로도 로그인할 수 있어요.`);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
 
   return {
-    ready: !!KAKAO_REST_KEY,
+    supported: KAKAO_SUPPORTED,
+    ready: KAKAO_SUPPORTED,
     busy,
     login,
   };
