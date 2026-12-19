@@ -4,7 +4,7 @@
  * 서버에 출시 알림을 저장한다.
  */
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -17,55 +17,72 @@ import { confirmAction, notify } from '../lib/dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { API_BASE } from '../api/config';
+import { describeFailure } from '../api/errors';
 import * as api from '../api/moozy';
-import { useAuth } from '../auth/AuthContext';
+import { subscriptionView } from '../lib/subscriptionView';
+import { SLOW_SERVER_NOTICE, useSlowFlag } from '../lib/useSlowFlag';
 import { colors } from '../theme';
 
 const BENEFIT_ICONS = ['📊', '🔔', '☁️', '🎨'];
 
 export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
   const [sub, setSub] = useState<api.SubscriptionPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [notifyRequested, setNotifyRequested] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // 알림 신청·결제 열기·해지 중 하나가 진행 중이면 다른 버튼을 잠근다(중복 요청 방지).
+  const [acting, setActing] = useState(false);
+  const actingRef = useRef(false);
+  const slow = useSlowFlag(loading);
 
-  useEffect(() => {
-    api.getSubscription()
-      .then((data) => {
-        setSub(data);
-        setNotifyRequested(data.launch_interest);
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setSub(await api.getSubscription());
+    } catch (e) {
+      setError(describeFailure(e, '구독 정보 불러오기'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const isPremium = sub?.is_premium ?? user?.is_premium ?? false;
+  useEffect(() => { void load(); }, [load]);
 
-  const onNotifyMe = async () => {
-    try {
-      const data = await api.requestLaunchInterest(true);
-      setSub(data);
-      setNotifyRequested(true);
-      notify('알림 신청 완료', '프리미엄 결제가 열리면 알려드릴게요.');
-    } catch {
-      notify('신청에 실패했어요', '잠시 후 다시 시도해주세요.');
+  const view = subscriptionView({ loading, error, data: sub });
+
+  const act = async (work: () => Promise<void>) => {
+    if (actingRef.current) return;
+    actingRef.current = true;
+    setActing(true);
+    try { await work(); } finally {
+      actingRef.current = false;
+      setActing(false);
     }
   };
 
-  const onStartPremium = async () => {
-    if (!sub?.product.payments_enabled) return;
+  const onNotifyMe = () => act(async () => {
+    try {
+      setSub(await api.requestLaunchInterest(true));
+      notify('알림 신청 완료', '프리미엄 결제가 열리면 알려드릴게요.');
+    } catch (e) {
+      notify('신청에 실패했어요', describeFailure(e, '신청'));
+    }
+  });
+
+  const onStartPremium = () => act(async () => {
+    if (view.kind !== 'available') return;
     try {
       await WebBrowser.openBrowserAsync(`${API_BASE}/billing/subscribe/`);
-      // 결제 페이지에서 돌아온 뒤 서버의 최신 구독 상태를 반영한다.
-      setSub(await api.getSubscription());
     } catch {
       notify('결제 페이지를 열 수 없어요', '잠시 후 다시 시도해주세요.');
+      return;
     }
-  };
+    // 결제 페이지에서 돌아온 뒤 서버의 최신 구독 상태를 반영한다.
+    await load();
+  });
 
-  const onCancel = async () => {
+  const onCancel = () => act(async () => {
     const ok = await confirmAction({
       title: '구독 해지',
       message: '현재 결제 기간이 끝날 때까지는 프리미엄을 사용할 수 있어요.',
@@ -75,14 +92,14 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
     if (!ok) return;
     try {
       setSub(await api.cancelSubscription());
-    } catch {
-      notify('해지에 실패했어요', '잠시 후 다시 시도해주세요.');
+    } catch (e) {
+      notify('해지에 실패했어요', describeFailure(e, '해지'));
     }
-  };
+  });
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 15 }]}>
-      <TouchableOpacity onPress={onBack} style={styles.back}>
+      <TouchableOpacity onPress={onBack} style={styles.back} accessibilityRole="button" accessibilityLabel="뒤로 가기">
         <Text style={styles.backText}>‹ 뒤로</Text>
       </TouchableOpacity>
 
@@ -91,71 +108,112 @@ export default function SubscribeScreen({ onBack }: { onBack: () => void }) {
         contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
       >
         <Text style={styles.badge}>MOOZY PREMIUM</Text>
-        <Text style={styles.title}>무드를 더 깊이,{'\n'}더 편하게 기록해요</Text>
+        <Text style={styles.title} accessibilityRole="header">무드를 더 깊이,{'\n'}더 편하게 기록해요</Text>
 
-        {loading ? (
-          <ActivityIndicator color={colors.coral} style={{ marginTop: 20 }} />
-        ) : error ? (
-          <Text style={styles.error}>구독 정보를 불러오지 못했어요. 다시 시도해주세요.</Text>
-        ) : isPremium ? (
-          <View style={styles.activeCard}>
-            <Text style={styles.activeText}>프리미엄 이용 중 ✨</Text>
-            {sub?.current_period_end && (
-              <Text style={styles.activeSub}>
-                {sub.current_period_end.slice(0, 10)}까지
-              </Text>
-            )}
-            <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
-              <Text style={styles.cancelText}>구독 해지</Text>
+        {view.kind === 'loading' && (
+          <View style={styles.stateBox} accessibilityLabel="구독 정보를 불러오는 중" aria-busy>
+            <ActivityIndicator color={colors.coral} />
+            <Text style={styles.stateText} accessibilityLiveRegion="polite">
+              {slow ? SLOW_SERVER_NOTICE : '구독 정보를 불러오는 중이에요.'}
+            </Text>
+          </View>
+        )}
+
+        {view.kind === 'error' && (
+          <View style={styles.stateBox}>
+            <Text style={styles.error} accessibilityRole="alert">{view.message}</Text>
+            <Text style={styles.stateText}>가격과 구독 상태는 서버에서 확인한 뒤에만 보여드려요.</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={load} accessibilityRole="button" accessibilityLabel="구독 정보 다시 불러오기">
+              <Text style={styles.retryText}>다시 시도</Text>
             </TouchableOpacity>
           </View>
-        ) : null}
+        )}
 
-        {/* 혜택 목록 */}
-        <View style={styles.benefits}>
-          {(sub?.product.features ?? []).map((feature, index) => (
-            <View key={feature} style={styles.benefitRow}>
-              <Text style={styles.benefitIcon}>{BENEFIT_ICONS[index % BENEFIT_ICONS.length]}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.benefitTitle}>{feature}</Text>
-                <Text style={styles.benefitDesc}>프리미엄 상품에 포함된 기능</Text>
+        {(view.kind === 'active' || view.kind === 'cancelling') && (
+          <View style={styles.activeCard}>
+            <Text style={styles.activeText}>
+              {view.kind === 'active' ? '프리미엄 이용 중 ✨' : '해지 예정 · 기간 끝까지 이용 가능'}
+            </Text>
+            {view.until && (
+              <Text style={styles.activeSub}>
+                {view.kind === 'active' ? `현재 결제 기간: ${view.until}까지` : `${view.until}까지 이용할 수 있고, 이후 갱신되지 않아요.`}
+              </Text>
+            )}
+            {view.kind === 'active' && (
+              <TouchableOpacity
+                style={[styles.cancelBtn, acting && styles.disabled]}
+                onPress={onCancel}
+                disabled={acting}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: acting }}
+              >
+                <Text style={styles.cancelText}>구독 해지</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* 혜택 목록(서버 응답의 상품 정보) */}
+        {sub && (
+          <View style={styles.benefits}>
+            {(sub.product.features ?? []).map((feature, index) => (
+              <View key={feature} style={styles.benefitRow}>
+                <Text style={styles.benefitIcon}>{BENEFIT_ICONS[index % BENEFIT_ICONS.length]}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.benefitTitle}>{feature}</Text>
+                  <Text style={styles.benefitDesc}>프리미엄 상품에 포함된 기능</Text>
+                </View>
               </View>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        )}
 
-        {/* 가격 안내 + 출시 알림 신청 (프리미엄이 아닐 때만) */}
-        {!isPremium && (
+        {/* 가격 안내 + 결제·출시 알림 (서버 응답을 받은 뒤, 프리미엄이 아닐 때만) */}
+        {(view.kind === 'comingSoon' || view.kind === 'available') && (
           <>
             <View style={styles.priceCard}>
               <Text style={styles.comingSoon}>
-                {sub?.product.payments_enabled ? '프리미엄' : '출시 예정'}
+                {view.kind === 'available' ? '프리미엄' : '출시 예정'}
               </Text>
-              <Text style={styles.priceLabel}>예상 가격 · 월 구독</Text>
-              <Text style={styles.price}>₩{(sub?.product.price ?? 1900).toLocaleString()}<Text style={styles.priceUnit}> /월</Text></Text>
+              {view.price ? (
+                <>
+                  <Text style={styles.priceLabel}>{view.kind === 'available' ? '월 구독' : '예상 가격 · 월 구독 (출시 때 바뀔 수 있어요)'}</Text>
+                  <Text style={styles.price}>{view.price}<Text style={styles.priceUnit}> /월</Text></Text>
+                </>
+              ) : (
+                <Text style={styles.priceLabel}>가격은 출시 때 안내해드려요</Text>
+              )}
               <Text style={styles.priceHint}>
-                {sub?.product.payments_enabled
+                {view.kind === 'available'
                   ? '결제 페이지에서 카드를 등록하면 바로 시작할 수 있어요'
                   : '결제 기능은 아직 준비 중이에요'}
               </Text>
             </View>
-            {sub?.product.payments_enabled ? (
-              <TouchableOpacity style={styles.payBtn} onPress={onStartPremium}>
+            {view.kind === 'available' ? (
+              <TouchableOpacity
+                style={[styles.payBtn, acting && styles.disabled]}
+                onPress={onStartPremium}
+                disabled={acting}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: acting, busy: acting }}
+              >
                 <Text style={styles.payText}>프리미엄 시작하기</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                style={[styles.notifyBtn, notifyRequested && styles.notifyBtnDone]}
+                style={[styles.notifyBtn, (view.launchInterest || acting) && styles.notifyBtnDone]}
                 onPress={onNotifyMe}
-                disabled={notifyRequested}
+                disabled={view.launchInterest || acting}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: view.launchInterest || acting, checked: view.launchInterest }}
               >
                 <Text style={styles.notifyText}>
-                  {notifyRequested ? '알림 신청됨 ✓' : '출시되면 알려주세요'}
+                  {view.launchInterest ? '알림 신청됨 ✓' : '출시되면 알려주세요'}
                 </Text>
               </TouchableOpacity>
             )}
             <Text style={styles.notice}>
-              {sub?.product.payments_enabled
+              {view.kind === 'available'
                 ? '결제 페이지에서 로그인 후 결제를 진행합니다.'
                 : '지금은 모든 기능을 무료로 쓸 수 있어요.'}
             </Text>
@@ -190,7 +248,12 @@ const styles = StyleSheet.create({
   activeSub: { color: colors.textGray, fontSize: 13, marginTop: 6 },
   cancelBtn: { marginTop: 14, alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.textGray, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 8 },
   cancelText: { color: colors.textGray, fontSize: 13, fontWeight: '700' },
-  error: { color: '#FFB7A6', fontSize: 13, marginTop: 18, textAlign: 'center' },
+  error: { color: '#FFB7A6', fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  stateBox: { marginTop: 22, alignItems: 'center', gap: 10 },
+  stateText: { color: colors.textGray, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  retryBtn: { marginTop: 4, borderWidth: 1.5, borderColor: colors.coral, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 10 },
+  retryText: { color: colors.coral, fontSize: 15, fontWeight: '700' },
+  disabled: { opacity: 0.55 },
   benefits: { marginTop: 28, gap: 18 },
   benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   benefitIcon: { fontSize: 26 },
